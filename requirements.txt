@@ -6,3 +6,5 @@ tqdm
 numpy
 scikit-learn
 pandas
+requests
+datasets

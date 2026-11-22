@@ -8,3 +8,5 @@ __pycache__
 .vscode/settings.json
 .venv/
 autoencoder/outputs/
+data_processing/dictionary/*
+data_processing/phoenix-2014-T.v3/
