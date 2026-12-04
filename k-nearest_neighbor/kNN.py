@@ -15,7 +15,7 @@ class KNN:
     Stores the reference vectors together with their labels and sample_ids,
     and can be saved to / loaded from a CSV file with a '# knn_meta' header.
 
-    Public API: train, load, save, predict.
+    Public API: train, load, save, predict, predict_candidates.
     """
 
     def __init__(self):
@@ -106,7 +106,7 @@ class KNN:
 
         Raises:
             RuntimeError: If the model was neither trained nor loaded.
-    ValueError: If the latent dimension does not match the model.
+            ValueError: If the latent dimension does not match the model.
 
         Returns:
             tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -126,6 +126,54 @@ class KNN:
         labels = self._clf.predict(x)
         distances, idx = self._clf.kneighbors(x)
         return labels, distances, self.ids[idx]
+
+    def predict_candidates(self, z, n=3):
+        """Return the n nearest distinct classes for a single latent vector.
+ 
+        Computes the distance from z to every stored reference vector, keeps only
+        the smallest distance per label and returns the n closest labels. No
+        thresholding is applied here; see postprocessing.filter_by_threshold.
+ 
+        Args:
+            z (np.ndarray): Latent vector of shape (dim,), produced by the encoder.
+            n (int, optional): Number of distinct classes to return. If n exceeds
+                the number of stored classes, all classes are returned. Defaults to 3.
+ 
+        Raises:
+            ValueError: If n < 1.
+            ValueError: If z does not match the dimension of the stored vectors.
+            RuntimeError: If the model has not been trained or loaded yet.
+ 
+        Returns:
+            list[tuple[str, float]]: (label, distance) pairs sorted by ascending
+                distance. Index 0 is the most likely class.
+        """
+        if self._clf is None or self.X is None or self.y is None:
+            raise RuntimeError("Model not trained or loaded")
+        if n < 1:
+            raise ValueError(f"n has to be greater than 0, got {n}")
+ 
+        x = np.asarray(z, dtype="float32").reshape(1, -1)
+        if x.shape[1] != self.X.shape[1]:
+            raise ValueError(f"Expected dim {self.X.shape[1]}, got {x.shape[1]}")
+ 
+        # Ask sklearn for ALL neighbors (overrides k), sorted by ascending distance
+        distances, idx = self._clf.kneighbors(x, n_neighbors=len(self.X))
+ 
+        # Walk through the sorted list and keep only the first hit per label,
+        # which is automatically the smallest distance of that label
+        candidates = []
+        seen = set()
+        for dist, i in zip(distances[0], idx[0]):
+            label = str(self.y[i])
+            if label in seen:
+                continue
+            seen.add(label)
+            candidates.append((label, float(dist)))
+            if len(candidates) == n:
+                break
+ 
+        return candidates
 
     #--------- Internal Helper Functions
 
