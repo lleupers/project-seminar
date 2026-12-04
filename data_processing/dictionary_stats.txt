@@ -1,0 +1,41 @@
+Folder: dictionary
+Videos analyzed: 4232
+
+=== Framerate ===
+  Minimum : 14.000 fps
+  Maximum : 30.000 fps
+
+=== Resolution ===
+  Minimum : 320x214 (68,480 px)  (Apotheke_41.mp4)
+  Maximum : 1280x720 (921,600 px)  (Aruba_3975.mp4)
+  Average : 462x344 (167,607 px)
+
+=== Video length ===
+  Minimum : 1.062 s  (Kapitän_390.mp4)
+  Maximum : 8.933 s  (Äquator_5185.mp4)
+  Average : 5.150 s
+  Std.dev.: 1.856 s
+
+=== 10 shortest videos ===
+   1.     1.062 s    16.000 fps  Kapitän_390.mp4
+   2.     1.062 s    16.000 fps  Tor_3390.mp4
+   3.     1.100 s    30.000 fps  wann_3629.mp4
+   4.     1.125 s    16.000 fps  Betreuer_97.mp4
+   5.     1.125 s    16.000 fps  Frankfurt_1659.mp4
+   6.     1.125 s    16.000 fps  Kontrolle_419.mp4
+   7.     1.125 s    16.000 fps  Locker_459.mp4
+   8.     1.125 s    16.000 fps  Prozent_594.mp4
+   9.     1.125 s    16.000 fps  Telekom_723.mp4
+  10.     1.188 s    16.000 fps  Eklig_184.mp4
+
+=== 10 longest videos ===
+   1.     8.933 s    30.000 fps  Äquator_5185.mp4
+   2.     8.800 s    25.000 fps  zur Zeit läuft der Film mit dem Titel sowieso im Kino_2060.mp4
+   3.     8.720 s    25.000 fps  herzlichen Glückwunsch zum Geburtstag_1943.mp4
+   4.     8.680 s    25.000 fps  Sprossenwand_3220.mp4
+   5.     8.640 s    25.000 fps  Sonnenmilch_3175.mp4
+   6.     8.560 s    25.000 fps  MP3-Player_2519.mp4
+   7.     8.520 s    25.000 fps  Boxen_118.mp4
+   8.     8.440 s    25.000 fps  Gehirnhautentzündung_1747.mp4
+   9.     8.440 s    25.000 fps  Deutscher Gehörlosenbund_1389.mp4
+  10.     8.400 s    25.000 fps  Haargel_1869.mp4
