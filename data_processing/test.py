@@ -2,40 +2,56 @@
 displays poses in matlib
 """
 
-import torch
 import matplotlib.pyplot as plt
 from matplotlib.animation import FuncAnimation
+from dataset import pose_generator
 
 # ---- your data: shape (T, N, 3) ----
-data = torch.load("poses/train/000000.pt")
+pose_gen = pose_generator(9 * 25, 15, 25, 25)
+data = next(pose_gen)
 T, N, _ = data.shape
 data = data.detach().cpu().numpy()  # -> (T, N, 3) numpy
 
-fig = plt.figure(figsize=(7, 7))
-ax = fig.add_subplot(111, projection="3d")
+# Split the 88 keypoints into body parts
+parts = {
+    "Mouth": slice(0, 40),
+    "Arms": slice(40, 46),
+    "Left hand": slice(46, 67),
+    "Right hand": slice(67, 88),
+}
 
-# Fix axis limits from the whole sequence so the view doesn't jump
-mins = data.min(axis=(0, 1))
-maxs = data.max(axis=(0, 1))
-pad = 0.05 * (maxs - mins + 1e-9)
-ax.set_xlim(mins[0] - pad[0], maxs[0] + pad[0])
-ax.set_ylim(mins[1] - pad[1], maxs[1] + pad[1])
-ax.set_zlim(mins[2] - pad[2], maxs[2] + pad[2])
-ax.set_xlabel("x")
-ax.set_ylabel("y")
-ax.set_zlabel("z")
+fig = plt.figure(figsize=(12, 10))
 
-scatter = ax.scatter(data[0, :, 0], data[0, :, 1], data[0, :, 2], s=20)
+axes = []
+scatters = []
+
+for i, (name, sl) in enumerate(parts.items()):
+    ax = fig.add_subplot(2, 2, i + 1, projection="3d")
+    sub = data[:, sl, :]  # (T, n_points, 3)
+
+    # Fix axis limits from the whole sequence for this part
+    mins = sub.min(axis=(0, 1))
+    maxs = sub.max(axis=(0, 1))
+    pad = 0.05 * (maxs - mins + 1e-9)
+    ax.set_xlim(mins[0] - pad[0], maxs[0] + pad[0])
+    ax.set_ylim(mins[1] - pad[1], maxs[1] + pad[1])
+    ax.set_zlim(mins[2] - pad[2], maxs[2] + pad[2])
+    ax.set_xlabel("x")
+    ax.set_ylabel("y")
+    ax.set_zlabel("z")
+    ax.set_title(f"{name} [{sl.start}:{sl.stop}]")
+
+    sc = ax.scatter(sub[0, :, 0], sub[0, :, 1], sub[0, :, 2], s=20)
+    axes.append(ax)
+    scatters.append(sc)
 
 
 def update(frame):
-    scatter._offsets3d = (
-        data[frame, :, 0],
-        data[frame, :, 1],
-        data[frame, :, 2],
-    )
-    ax.set_title(f"t = {frame}")
-    return (scatter,)
+    for (name, sl), ax, sc in zip(parts.items(), axes, scatters):
+        sub = data[frame, sl, :]
+        sc._offsets3d = (sub[:, 0], sub[:, 1], sub[:, 2])
+        ax.set_title(f"{name} [{sl.start}:{sl.stop}]  t = {frame}")
+    return scatters
 
 
 ani = FuncAnimation(fig, update, frames=T, interval=40, blit=False)
