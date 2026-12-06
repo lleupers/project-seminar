@@ -7,7 +7,7 @@ from matplotlib.animation import FuncAnimation
 from dataset import pose_generator
 
 # ---- your data: shape (T, N, 3) ----
-pose_gen = pose_generator(9 * 25, 15, 25, 25)
+pose_gen = pose_generator(9 * 25, 15)
 data = next(pose_gen)
 T, N, _ = data.shape
 data = data.detach().cpu().numpy()  # -> (T, N, 3) numpy
