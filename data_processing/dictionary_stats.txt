@@ -4,6 +4,22 @@ Videos analyzed: 4232
 === Framerate ===
   Minimum : 14.000 fps
   Maximum : 30.000 fps
+  Average : 24.967 fps
+  Std.dev.: 2.059 fps
+
+=== Framerate distribution ===
+    14.000 fps :    1 video(s)  (  0.0%)
+    15.000 fps :   35 video(s)  (  0.8%)
+    16.000 fps :   92 video(s)  (  2.2%)
+    17.000 fps :    2 video(s)  (  0.0%)
+    19.000 fps :   17 video(s)  (  0.4%)
+    20.000 fps :    3 video(s)  (  0.1%)
+    23.000 fps :   14 video(s)  (  0.3%)
+    25.000 fps : 3823 video(s)  ( 90.3%)
+    26.000 fps :    1 video(s)  (  0.0%)
+    28.000 fps :    2 video(s)  (  0.0%)
+    29.000 fps :    7 video(s)  (  0.2%)
+    30.000 fps :  235 video(s)  (  5.6%)
 
 === Resolution ===
   Minimum : 320x214 (68,480 px)  (Apotheke_41.mp4)

@@ -1,18 +1,21 @@
 """
 video_stats.py
 Iterate over all .mp4 files in a folder and report framerate,
-resolution, and duration stats, plus the 10 shortest and 10 longest videos.
+resolution, and duration stats, plus the 10 shortest and 10 longest videos
+and a framerate distribution breakdown.
 Requires: opencv-python  (pip install opencv-python)
 """
 
 import os
 import glob
 import statistics
+from collections import Counter
 import cv2
 
 FOLDER = "dictionary"  # <-- change to your folder
 OUTPUT_FILE = "dictionary_stats.txt"
 TOP_N = 10  # how many shortest/longest to list
+FPS_PRECISION = 3  # decimals used when grouping framerates
 
 # Collect all mp4 files (case-insensitive)
 videos = sorted(
@@ -57,6 +60,14 @@ if not records:
 framerates = [r["fps"] for r in records]
 min_fps = min(framerates)
 max_fps = max(framerates)
+avg_fps = statistics.mean(framerates)
+std_fps = statistics.stdev(framerates) if len(framerates) > 1 else 0.0
+
+# --- Framerate distribution ---
+# Round first so values like 29.970001 vs 29.97 group together.
+fps_counter = Counter(round(r["fps"], FPS_PRECISION) for r in records)
+# Sort by framerate ascending; use (-count, fps) to sort by count desc instead.
+fps_distribution = sorted(fps_counter.items())
 
 # --- Duration stats ---
 durations = [r["duration"] for r in records]
@@ -88,13 +99,26 @@ def fmt_row(rank, r):
 
 
 # --- Build output ---
+total = len(records)
+fps_lines = []
+for fps_val, count in fps_distribution:
+    pct = 100.0 * count / total
+    fps_lines.append(
+        f"  {fps_val:>8.{FPS_PRECISION}f} fps : {count:>4} video(s)  ({pct:5.1f}%)"
+    )
+
 lines = [
     f"Folder: {FOLDER}",
-    f"Videos analyzed: {len(records)}",
+    f"Videos analyzed: {total}",
     "",
     "=== Framerate ===",
     f"  Minimum : {min_fps:.3f} fps",
     f"  Maximum : {max_fps:.3f} fps",
+    f"  Average : {avg_fps:.3f} fps",
+    f"  Std.dev.: {std_fps:.3f} fps",
+    "",
+    "=== Framerate distribution ===",
+    *fps_lines,
     "",
     "=== Resolution ===",
     f"  Minimum : {min_res['width']}x{min_res['height']} "
