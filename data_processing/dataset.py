@@ -3,7 +3,7 @@ import torch
 import torch.nn.functional as F
 
 
-def resample_time(x, source_fps, target_fps):
+def convert_framerates(x, source_fps, target_fps):
     """
     x: [T, F1, F2]
     returns: [target_length, F1, F2]
@@ -27,28 +27,6 @@ def resample_time(x, source_fps, target_fps):
     # 3) Unflatten and move time back to dim 0
     x_out = x_res.reshape(F1, F2, target_length).permute(2, 0, 1).contiguous()
     return x_out  # [target_length, F1, F2]
-
-
-def iterate_sliding_window(
-    time_series: torch.Tensor,
-    window_size: int,
-    stride: int,
-    padding: int,
-):
-    """Iterates a sliding window over a series of Poses
-
-    Args:
-        time_series (torch.Tensor): Sequence of Poses
-        window_size (int): Number of frames in window
-        stride (int): How many frames one window
-        padding (int): how much the windows should be padded
-    """
-    for i in range(get_num_windows(time_series, padding, window_size, stride)):
-        window = time_series[i + padding : i + window_size - padding]
-        for p in range(padding):
-            window[p] = window[padding]
-            window[-(p + 1)] = window[-(padding + 1)]
-        yield window
 
 
 def pad_sequence(time_series: torch.Tensor, window_size: int):
@@ -92,7 +70,7 @@ def iterate_sliding_window(time_series, window_size, stride, padding):
             window = torch.cat([left, real, right], dim=0)
         else:
             window = real
-        yield window.clone()
+        yield (window.clone(), window.clone())
 
 
 def pose_generator(window_size, stride, padding=0, dataset_path="./poses/train"):
