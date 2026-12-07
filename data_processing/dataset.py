@@ -45,51 +45,32 @@ def pad_sequence(time_series: torch.Tensor, window_size: int):
     return window
 
 
-def get_num_windows(
-    time_series: torch.Tensor,
-    window_size: int,
-    stride: int,
-    padding: int,
-) -> int:
-    """Iterates a sliding window over a series of Poses
-
-    Args:
-        time_series (torch.Tensor): Sequence of Poses
-        window_size (int): Number of frames in window
-        stride (int): How many frames one window
-        padding (int): how much the windows should be padded
-
-    Returns:
-        int: number of windows in time series
-    """
-    return len(
-        range(0, time_series.shape[0] - (window_size + padding), stride + padding)
-    )
+def get_num_windows(time_series, window_size, stride, padding):
+    real_window = window_size - 2 * padding
+    T = time_series.shape[0]
+    if real_window <= 0 or T < real_window:
+        return 0
+    return (T - real_window) // stride + 1
 
 
-def pose_generator(
-    window_size: int,
-    stride: int,
-    padding: int = 0,
-    dataset_path: str = "./poses/train",
-):
-    """Generator of pose sequence windows to be used with pytorch IterableDataset
+def iterate_sliding_window(time_series, window_size, stride, padding):
+    real_window = window_size - 2 * padding
+    T = time_series.shape[0]
+    n = get_num_windows(time_series, window_size, stride, padding)
+    for i in range(n):
+        start = i * stride
+        real = time_series[start : start + real_window]
+        if padding > 0:
+            left = real[0:1].repeat(padding, 1, 1)
+            right = real[-1:].repeat(padding, 1, 1)
+            window = torch.cat([left, real, right], dim=0)
+        else:
+            window = real
+        yield window.clone()
 
-    Args:
-        window_size (int): Size of Windows
-        stride (int): Step size between Windows
-        padding (int): padding of window. Defaults to "./poses/train".
-        dataset_path (str, optional): _description_. Defaults to "./poses/train".
 
-    Returns:
-        _type_: _description_
-    """
-    files = glob.glob(f"{dataset_path}/*.pt")
+def pose_generator(window_size, stride, padding=0, dataset_path="./poses/train"):
+    files = sorted(glob.glob(f"{dataset_path}/*.pt"))  # sorted => reproducible order
     for pose_file in files:
-        time_series = torch.load(pose_file)
-        return iterate_sliding_window(
-            time_series,
-            padding,
-            window_size,
-            stride,
-        )
+        time_series = torch.load(pose_file, map_location="cpu", weights_only=True)
+        yield from iterate_sliding_window(time_series, window_size, stride, padding)

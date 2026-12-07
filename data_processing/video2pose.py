@@ -207,7 +207,7 @@ if __name__ == "__main__":
     video2pose = Video2Pose()
 
     def main(files: list[str], PATH: str):
-        num_workers = os.cpu_count()
+        num_workers = os.cpu_count() // 2
         with ProcessPoolExecutor(max_workers=num_workers) as ex:
             futures = [ex.submit(video2pose.save_files, vf, PATH) for vf in files]
             for f in tqdm(
