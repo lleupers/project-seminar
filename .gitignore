@@ -13,3 +13,4 @@ data_processing/phoenix-2014-T.v3/
 data_processing/rwth-videos/*
 data_processing/.empty.mp4
 data_processing/poses/*
+data_processing/dictionary_tensors/*
