@@ -1,7 +1,6 @@
 import cv2
 import mediapipe as mp
 import torch
-import torch.nn.functional as F
 import os
 
 from tqdm import tqdm
@@ -147,22 +146,24 @@ class Video2Pose:
             try:
                 mouth_tensor = self.landmarks2tensor(face, self.MOUTH)
             except ValueError:
-                mouth_tensor = sample[: len(self.MOUTH)]
+                mouth_tensor = sample[: self.MOUTH.shape[0]]
 
             try:
                 arm_tensor = self.landmarks2tensor(pose, self.ARMS)
             except ValueError:
-                arm_tensor = sample[len(self.MOUTH) : len(self.MOUTH + self.ARMS)]
+                arm_tensor = sample[
+                    self.MOUTH.shape[0] : self.MOUTH.shape[0] + self.ARMS.shape[0]
+                ]
 
             try:
                 hand_l_tensor = self.landmarks2tensor(hand_l)
             except ValueError:
-                hand_l_tensor = sample[len(self.MOUTH) + len(self.ARMS) : -21]
+                hand_l_tensor = sample[self.MOUTH.shape[0] + self.ARMS.shape[0] : -21]
 
             try:
                 hand_r_tensor = self.landmarks2tensor(hand_r)
             except ValueError:
-                hand_r_tensor = sample[len(self.MOUTH) + len(self.ARMS) + 21 :]
+                hand_r_tensor = sample[self.MOUTH.shape[0] + self.ARMS.shape[0] + 21 :]
 
             sample = torch.cat([mouth_tensor, arm_tensor, hand_l_tensor, hand_r_tensor])
             time_series.append(sample)
@@ -217,5 +218,5 @@ if __name__ == "__main__":
 
     print("\nProcessing Training Files")
     main(train_files, TRAIN_PATH)
-    print("\nProcessing Training Files")
+    print("\nProcessing Testing Files")
     main(test_files, TEST_PATH)

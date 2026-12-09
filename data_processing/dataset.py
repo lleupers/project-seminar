@@ -2,6 +2,8 @@ import glob
 import torch
 import torch.nn.functional as F
 
+from random import randint
+
 
 def convert_framerates(x, source_fps, target_fps):
     """
@@ -10,7 +12,7 @@ def convert_framerates(x, source_fps, target_fps):
     """
     T, F1, F2 = x.shape
 
-    target_length = (T // source_fps) * target_fps
+    target_length = int((T / source_fps) * target_fps)
 
     # 1) Move time to the last dim, flatten F1*F2 into a single "channel" axis
     x_t = x.permute(1, 2, 0).contiguous()  # [F1, F2, T]
@@ -73,8 +75,31 @@ def iterate_sliding_window(time_series, window_size, stride, padding):
         yield (window.clone(), window.clone())
 
 
-def pose_generator(window_size, stride, padding=0, dataset_path="./poses/train"):
+def pose_generator(
+    window_size: int,
+    stride: int,
+    padding: int = 0,
+    frame_low: int = 25,
+    frame_high: int = 25,
+    dataset_path: str = "./poses/train",
+):
+    """A generator yielding poses
+
+    Args:
+        window_size (int): Number of timesteps the window encompasses
+        stride (int): How much each window advances
+        padding (int, optional): How often the first and last frame are repeated. Defaults to 0.
+        frame_low (int, optional): Lowest possible framerate. Framerate is picked from a uniform random distribution. Defaults to 25.
+        frame_high (int, optional): Highest possible framerate. Framerate is picked from a uniform random distribution. Defaults to 25.
+        dataset_path (str, optional): Path to Dataset. Defaults to "./poses/train".
+
+    Yields:
+        torch.Tensor: Tensor of poses shaped [window_size, 88, 3]
+    """
     files = sorted(glob.glob(f"{dataset_path}/*.pt"))  # sorted => reproducible order
     for pose_file in files:
         time_series = torch.load(pose_file, map_location="cpu", weights_only=True)
+        if frame_low < frame_high:
+            framerate = randint(frame_low, frame_high)
+            time_series = convert_framerates(time_series, 25, framerate)
         yield from iterate_sliding_window(time_series, window_size, stride, padding)

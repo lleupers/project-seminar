@@ -5,10 +5,11 @@ displays poses in matlib
 import matplotlib.pyplot as plt
 from matplotlib.animation import FuncAnimation
 from dataset import pose_generator
+import torch
 
 # ---- your data: shape (T, N, 3) ----
-pose_gen = pose_generator(9 * 25, 15)
-data = next(pose_gen)
+# pose_gen = pose_generator(9 * 25, 15)
+data = torch.load("dictionary_tensors/train/0_2636.pt")  # next(pose_gen)
 T, N, _ = data.shape
 data = data.detach().cpu().numpy()  # -> (T, N, 3) numpy
 
