@@ -11,7 +11,7 @@ import os
 
 
 def save_files(
-    filepaths: list[str], output_dir: str, framerate: int = 25, window_size: int = 225
+    filepath: list[str], output_dir: str, framerate: int = 25, window_size: int = 225
 ):
     """Save all videos in a dictionary_path as tensors of pose sequences
 
@@ -22,22 +22,21 @@ def save_files(
         window_size (int): Length of sequences. Defaults to 225
     """
     v2p = Video2Pose()
-    for filepath in tqdm(filepaths):
-        cap = cv2.VideoCapture(filepath)
-        if cap.isOpened():
-            time_series = v2p.process_video(cap)
-            fps = cap.get(cv2.CAP_PROP_FPS)
-            time_series = convert_framerates(time_series, fps, framerate)
-            T = time_series.shape[0]
-            if T < window_size:
-                time_series = time_series[:window_size]
-            else:
-                time_series = pad_sequence(time_series, window_size=window_size)
-            filename = filepath.split("/")[-1]
-            filename = filename.split(".")[0]
-            out_path = f"{output_dir}/{filename}.pt"
+    cap = cv2.VideoCapture(filepath)
+    if cap.isOpened():
+        time_series = v2p.process_video(cap)
+        fps = cap.get(cv2.CAP_PROP_FPS)
+        time_series = convert_framerates(time_series, fps, framerate)
+        T = time_series.shape[0]
+        if T < window_size:
+            time_series = time_series[:window_size]
+        else:
+            time_series = pad_sequence(time_series, window_size=window_size)
+        filename = filepath.split("/")[-1]
+        filename = filename.split(".")[0]
+        out_path = f"{output_dir}/{filename}.pt"
 
-            torch.save(time_series, out_path)
+        torch.save(time_series, out_path)
 
 
 def main(files: list[str], out_path: str, framerate: int = 25, window_size: int = 225):
@@ -71,4 +70,5 @@ if __name__ == "__main__":
     args = parser.parse_args()
     filepaths = glob(args.dictionary_path + "/*.mp4")
 
-    save_files(filepaths, args.out_dir, args.framerate, args.window_size)
+    main(filepaths, args.out_dir, args.framerate, args.window_size)
+    # save_files()
