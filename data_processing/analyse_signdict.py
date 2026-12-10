@@ -12,7 +12,7 @@ import statistics
 from collections import Counter
 import cv2
 
-FOLDER = "dictionary"  # <-- change to your folder
+FOLDER = "dictionary/train"  # <-- change to your folder
 OUTPUT_FILE = "dictionary_stats.txt"
 TOP_N = 10  # how many shortest/longest to list
 FPS_PRECISION = 3  # decimals used when grouping framerates

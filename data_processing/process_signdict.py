@@ -54,7 +54,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--dictionary_path",
         type=str,
-        default="./dictionary",
+        default="./dictionary/train",
         help="Path to dictionary video",
     )
 

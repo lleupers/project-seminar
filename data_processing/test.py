@@ -7,7 +7,7 @@ import matplotlib.pyplot as plt
 from matplotlib.animation import FuncAnimation
 import torch
 
-DEFAULT_TENSOR_PATH = "dictionary_tensors/train/0_2636.pt"
+DEFAULT_TENSOR_PATH = "dictionary_tensors/train/1_181.pt"
 
 
 def parse_args():
