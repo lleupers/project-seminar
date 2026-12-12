@@ -68,6 +68,8 @@ if __name__ == "__main__":
         "--framerate", type=int, default=25, help="Framerate of output tensors"
     )
     args = parser.parse_args()
+    os.makedirs(args.out_dir, exist_ok=True)
+
     filepaths = glob(args.dictionary_path + "/*.mp4")
 
     main(filepaths, args.out_dir, args.framerate, args.window_size)
