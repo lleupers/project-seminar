@@ -12,6 +12,7 @@ import glob
 import statistics
 from collections import Counter
 import cv2
+from tqdm import tqdm
 
 FOLDERS = ["dictionary/train", "dictionary/test"]  # <-- change to your folders
 OUTPUT_FILE = "dictionary_stats.txt"
@@ -28,7 +29,7 @@ def collect_records(folder):
 
     records = []  # list of dicts: {name, rel, fps, frames, width, height, duration}
 
-    for path in videos:
+    for path in tqdm(videos):
         cap = cv2.VideoCapture(path)
         if not cap.isOpened():
             print(f"[skip] could not open: {path}")

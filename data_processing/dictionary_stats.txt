@@ -1,13 +1,13 @@
 
 
 Folder: dictionary/train
-Videos analyzed: 4568
+Videos analyzed: 4567
 
 === Framerate ===
   Minimum : 15.000 fps
   Maximum : 60.000 fps
-  Average : 25.051 fps
-  Std.dev.: 1.569 fps
+  Average : 25.050 fps
+  Std.dev.: 1.567 fps
 
 === Framerate distribution ===
     15.000 fps :   15 video(s)  (  0.3%)
@@ -20,19 +20,19 @@ Videos analyzed: 4568
     26.000 fps :    1 video(s)  (  0.0%)
     28.000 fps :    4 video(s)  (  0.1%)
     29.000 fps :    8 video(s)  (  0.2%)
-    30.000 fps :  162 video(s)  (  3.5%)
+    30.000 fps :  161 video(s)  (  3.5%)
     60.000 fps :    1 video(s)  (  0.0%)
 
 === Resolution ===
   Minimum : 320x214 (68,480 px)  (atembeschwerden_51_53.mp4)
   Maximum : 1920x1080 (2,073,600 px)  (pflanze_2729_5658.mp4)
-  Average : 450x333 (161,571 px)
+  Average : 450x333 (161,405 px)
 
 === Video length ===
   Minimum : 1.080 s  (schwach_3076_5646.mp4)
-  Maximum : 10.267 s  (kinder- und jugendparlament_5548_8052.mp4)
-  Average : 4.772 s
-  Std.dev.: 2.067 s
+  Maximum : 8.933 s  (äquator_5185_8049.mp4)
+  Average : 4.771 s
+  Std.dev.: 2.065 s
 
 === 10 shortest videos ===
    1.     1.080 s    25.000 fps  schwach_3076_5646.mp4
@@ -47,50 +47,50 @@ Videos analyzed: 4568
   10.     1.188 s    16.000 fps  erwachsen_204_229.mp4
 
 === 10 longest videos ===
-   1.    10.267 s    30.000 fps  kinder- und jugendparlament_5548_8052.mp4
-   2.     8.933 s    30.000 fps  äquator_5185_8049.mp4
-   3.     8.800 s    25.000 fps  zur zeit läuft der film mit dem titel sowieso im kino_2060_2321.mp4
-   4.     8.720 s    25.000 fps  herzlichen glückwunsch zum geburtstag_1943_2188.mp4
-   5.     8.680 s    25.000 fps  sprossenwand_3220_3610.mp4
-   6.     8.640 s    25.000 fps  sonnenmilch_3175_3562.mp4
-   7.     8.560 s    25.000 fps  mp3-player_2519_2834.mp4
-   8.     8.440 s    25.000 fps  gehirnhautentzündung_1747_1971.mp4
-   9.     8.440 s    25.000 fps  deutscher gehörlosenbund_1389_1557.mp4
-  10.     8.400 s    25.000 fps  haargel_1869_2103.mp4
+   1.     8.933 s    30.000 fps  äquator_5185_8049.mp4
+   2.     8.800 s    25.000 fps  zur zeit läuft der film mit dem titel sowieso im kino_2060_2321.mp4
+   3.     8.720 s    25.000 fps  herzlichen glückwunsch zum geburtstag_1943_2188.mp4
+   4.     8.680 s    25.000 fps  sprossenwand_3220_3610.mp4
+   5.     8.640 s    25.000 fps  sonnenmilch_3175_3562.mp4
+   6.     8.560 s    25.000 fps  mp3-player_2519_2834.mp4
+   7.     8.440 s    25.000 fps  gehirnhautentzündung_1747_1971.mp4
+   8.     8.440 s    25.000 fps  deutscher gehörlosenbund_1389_1557.mp4
+   9.     8.400 s    25.000 fps  haargel_1869_2103.mp4
+  10.     8.320 s    25.000 fps  eine chance nutzen_1469_1655.mp4
 ======================================================================
 
 Folder: dictionary/test
-Videos analyzed: 934
+Videos analyzed: 879
 
 === Framerate ===
   Minimum : 14.000 fps
   Maximum : 30.000 fps
-  Average : 24.919 fps
-  Std.dev.: 3.295 fps
+  Average : 24.914 fps
+  Std.dev.: 3.397 fps
 
 === Framerate distribution ===
     14.000 fps :    1 video(s)  (  0.1%)
-    15.000 fps :   23 video(s)  (  2.5%)
-    16.000 fps :   47 video(s)  (  5.0%)
+    15.000 fps :   23 video(s)  (  2.6%)
+    16.000 fps :   47 video(s)  (  5.3%)
     17.000 fps :    1 video(s)  (  0.1%)
-    19.000 fps :   11 video(s)  (  1.2%)
+    19.000 fps :   11 video(s)  (  1.3%)
     20.000 fps :    1 video(s)  (  0.1%)
     23.000 fps :    9 video(s)  (  1.0%)
-    25.000 fps :  702 video(s)  ( 75.2%)
+    25.000 fps :  647 video(s)  ( 73.6%)
     28.000 fps :    2 video(s)  (  0.2%)
-    29.000 fps :    6 video(s)  (  0.6%)
-    30.000 fps :  131 video(s)  ( 14.0%)
+    29.000 fps :    6 video(s)  (  0.7%)
+    30.000 fps :  131 video(s)  ( 14.9%)
 
 === Resolution ===
   Minimum : 320x214 (68,480 px)  (apotheke_41_43.mp4)
   Maximum : 1280x720 (921,600 px)  (bonbon_4063_4366.mp4)
-  Average : 465x348 (171,849 px)
+  Average : 468x349 (172,799 px)
 
 === Video length ===
   Minimum : 1.062 s  (kapitän_390_438.mp4)
-  Maximum : 10.440 s  (diskuswurf_157_177.mp4)
-  Average : 4.542 s
-  Std.dev.: 1.817 s
+  Maximum : 7.840 s  (krokodil_2272_2550.mp4)
+  Average : 4.601 s
+  Std.dev.: 1.779 s
 
 === 10 shortest videos ===
    1.     1.062 s    16.000 fps  kapitän_390_438.mp4
@@ -105,26 +105,26 @@ Videos analyzed: 934
   10.     1.250 s    16.000 fps  diskussion_156_176.mp4
 
 === 10 longest videos ===
-   1.    10.440 s    25.000 fps  tennis_725_825.mp4
-   2.    10.440 s    25.000 fps  diskuswurf_157_177.mp4
-   3.     8.520 s    25.000 fps  weitsprung_791_899.mp4
-   4.     8.520 s    25.000 fps  boxen_118_129.mp4
-   5.     7.840 s    25.000 fps  krokodil_2272_2550.mp4
-   6.     7.560 s    25.000 fps  klettern_2172_458.mp4
-   7.     7.560 s    25.000 fps  basketball_72_79.mp4
-   8.     7.440 s    25.000 fps  gas_1715_1939.mp4
-   9.     7.360 s    25.000 fps  zahnpasta_3765_4213.mp4
-  10.     7.320 s    25.000 fps  lautsprache_2315_2596.mp4
+   1.     7.840 s    25.000 fps  krokodil_2272_2550.mp4
+   2.     7.440 s    25.000 fps  gas_1715_1939.mp4
+   3.     7.360 s    25.000 fps  zahnpasta_3765_4213.mp4
+   4.     7.320 s    25.000 fps  lautsprache_2315_2596.mp4
+   5.     7.280 s    25.000 fps  vorlesen_3600_4035.mp4
+   6.     7.240 s    25.000 fps  salat_2951_3312.mp4
+   7.     7.200 s    25.000 fps  schaukel_2984_3348.mp4
+   8.     7.200 s    25.000 fps  rasen_2826_3180.mp4
+   9.     7.160 s    25.000 fps  reifen_2864_3221.mp4
+  10.     7.160 s    25.000 fps  physik_2734_3075.mp4
 ======================================================================
 
 Folder: ALL FOLDERS (combined)
-Videos analyzed: 5502
+Videos analyzed: 5446
 
 === Framerate ===
   Minimum : 14.000 fps
   Maximum : 60.000 fps
   Average : 25.028 fps
-  Std.dev.: 1.972 fps
+  Std.dev.: 1.981 fps
 
 === Framerate distribution ===
     14.000 fps :    1 video(s)  (  0.0%)
@@ -134,23 +134,23 @@ Videos analyzed: 5502
     19.000 fps :   17 video(s)  (  0.3%)
     20.000 fps :    3 video(s)  (  0.1%)
     23.000 fps :   16 video(s)  (  0.3%)
-    25.000 fps : 5014 video(s)  ( 91.1%)
+    25.000 fps : 4959 video(s)  ( 91.1%)
     26.000 fps :    1 video(s)  (  0.0%)
     28.000 fps :    6 video(s)  (  0.1%)
     29.000 fps :   14 video(s)  (  0.3%)
-    30.000 fps :  293 video(s)  (  5.3%)
+    30.000 fps :  292 video(s)  (  5.4%)
     60.000 fps :    1 video(s)  (  0.0%)
 
 === Resolution ===
   Minimum : 320x214 (68,480 px)  (dictionary/train/atembeschwerden_51_53.mp4)
   Maximum : 1920x1080 (2,073,600 px)  (dictionary/train/pflanze_2729_5658.mp4)
-  Average : 452x335 (163,316 px)
+  Average : 453x335 (163,244 px)
 
 === Video length ===
   Minimum : 1.062 s  (dictionary/test/kapitän_390_438.mp4)
-  Maximum : 10.440 s  (dictionary/test/diskuswurf_157_177.mp4)
-  Average : 4.733 s
-  Std.dev.: 2.028 s
+  Maximum : 8.933 s  (dictionary/train/äquator_5185_8049.mp4)
+  Average : 4.743 s
+  Std.dev.: 2.023 s
 
 === 10 shortest videos ===
    1.     1.062 s    16.000 fps  dictionary/test/kapitän_390_438.mp4
@@ -165,13 +165,13 @@ Videos analyzed: 5502
   10.     1.125 s    16.000 fps  dictionary/train/telekom_723_823.mp4
 
 === 10 longest videos ===
-   1.    10.440 s    25.000 fps  dictionary/test/tennis_725_825.mp4
-   2.    10.440 s    25.000 fps  dictionary/test/diskuswurf_157_177.mp4
-   3.    10.267 s    30.000 fps  dictionary/train/kinder- und jugendparlament_5548_8052.mp4
-   4.     8.933 s    30.000 fps  dictionary/train/äquator_5185_8049.mp4
-   5.     8.800 s    25.000 fps  dictionary/train/zur zeit läuft der film mit dem titel sowieso im kino_2060_2321.mp4
-   6.     8.720 s    25.000 fps  dictionary/train/herzlichen glückwunsch zum geburtstag_1943_2188.mp4
-   7.     8.680 s    25.000 fps  dictionary/train/sprossenwand_3220_3610.mp4
-   8.     8.640 s    25.000 fps  dictionary/train/sonnenmilch_3175_3562.mp4
-   9.     8.560 s    25.000 fps  dictionary/train/mp3-player_2519_2834.mp4
-  10.     8.520 s    25.000 fps  dictionary/test/weitsprung_791_899.mp4
+   1.     8.933 s    30.000 fps  dictionary/train/äquator_5185_8049.mp4
+   2.     8.800 s    25.000 fps  dictionary/train/zur zeit läuft der film mit dem titel sowieso im kino_2060_2321.mp4
+   3.     8.720 s    25.000 fps  dictionary/train/herzlichen glückwunsch zum geburtstag_1943_2188.mp4
+   4.     8.680 s    25.000 fps  dictionary/train/sprossenwand_3220_3610.mp4
+   5.     8.640 s    25.000 fps  dictionary/train/sonnenmilch_3175_3562.mp4
+   6.     8.560 s    25.000 fps  dictionary/train/mp3-player_2519_2834.mp4
+   7.     8.440 s    25.000 fps  dictionary/train/gehirnhautentzündung_1747_1971.mp4
+   8.     8.440 s    25.000 fps  dictionary/train/deutscher gehörlosenbund_1389_1557.mp4
+   9.     8.400 s    25.000 fps  dictionary/train/haargel_1869_2103.mp4
+  10.     8.320 s    25.000 fps  dictionary/train/eine chance nutzen_1469_1655.mp4
