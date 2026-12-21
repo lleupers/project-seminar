@@ -1,6 +1,6 @@
 from torch import nn
 
-LATENT_DIM = 128
+LATENT_DIM = 512
 
 
 class PoseAutoencoder(nn.Module):
@@ -17,15 +17,15 @@ class PoseAutoencoder(nn.Module):
         input_dim = max_length * 88 * 3
 
         self.encoder = nn.Sequential(
-            nn.Linear(input_dim, 128),
+            nn.Linear(input_dim, 512),
             nn.ReLU(),
-            nn.Linear(128, latent_dim),
+            nn.Linear(512, latent_dim),
         )
 
         self.decoder = nn.Sequential(
-            nn.Linear(latent_dim, 128),
+            nn.Linear(latent_dim, 512),
             nn.ReLU(),
-            nn.Linear(128, input_dim),
+            nn.Linear(512, input_dim),
         )
 
     def encode(self, poses):

@@ -25,22 +25,41 @@ ORIGINAL_COLOR = "#1766ad"
 MODEL_COLOR = "#c54d15"
 
 
-def load_model(output_dir=OUTPUT_DIR, *, model_class=PoseAutoencoder):
+def load_model(output_dir=OUTPUT_DIR, *, model_class=None, check_window_size=True):
     """Restore a checkpoint and put the model in evaluation mode on the CPU.
 
     Args:
-        output_dir (Path): Directory containing autoencoder.pt.
-        model_class (type[torch.nn.Module]): Architecture that matches the checkpoint.
+        output_dir (str or Path): Checkpoint file or directory containing autoencoder.pt.
+        model_class (type[torch.nn.Module], optional): Override the detected architecture.
+        check_window_size (bool): Require global WINDOW_SIZE for existing export
+            callers. Evaluation disables this and uses checkpoint-sized windows.
 
     Returns:
         tuple[torch.nn.Module, dict]: The restored model and its checkpoint.
 
     Raises:
-        ValueError: If the checkpoint window length differs from WINDOW_SIZE.
+        ValueError: If window checking is enabled and lengths differ, or the
+            saved CNN architecture cannot be restored.
     """
-    checkpoint = torch.load(output_dir / "autoencoder.pt", map_location="cpu", weights_only=True)
-    if checkpoint["max_length"] != WINDOW_SIZE:
+    from .cnn_model import CNNPoseAutoencoder
+
+    path = Path(output_dir)
+    if path.is_dir():
+        path = path / "autoencoder.pt"
+    checkpoint = torch.load(path, map_location="cpu", weights_only=True)
+    if model_class is None:
+        # Older checkpoints have no model_type; their first layer distinguishes them.
+        model_type = checkpoint.get("model_type")
+        if model_type is None:
+            model_type = "cnn" if checkpoint["model_state_dict"]["encoder.0.weight"].ndim == 3 else "mlp"
+        model_class = {"mlp": PoseAutoencoder, "cnn": CNNPoseAutoencoder}[model_type]
+    if check_window_size and checkpoint["max_length"] != WINDOW_SIZE:
         raise ValueError(f"Checkpoint window size does not match {WINDOW_SIZE} frames.")
+    if model_class is CNNPoseAutoencoder:
+        from .mpjpe_evaluate import _restore_cnn
+
+        model, _ = _restore_cnn(checkpoint, checkpoint["max_length"], checkpoint["latent_dim"])
+        return model, checkpoint
     # Allocate parameters from the checkpoint directly.
     with torch.device("meta"):
         model = model_class(checkpoint["max_length"], checkpoint["latent_dim"])
@@ -92,27 +111,35 @@ def animate(original, decoded, path, example):
 
 
 @torch.no_grad()
-def evaluate(data_dir=DATA_DIR, output_dir=OUTPUT_DIR, *, model_class=PoseAutoencoder, split=None):
+def evaluate(data_dir=DATA_DIR, output_dir=None, *, checkpoint_path=None, model_class=None, split=None):
     """Report reconstruction MSE and trustworthiness, and save example GIFs.
 
     Args:
         data_dir (str or Path): Root of the pose data.
-        output_dir (str or Path): Directory containing the checkpoint and receiving GIFs.
+        output_dir (str or Path): Destination for GIFs; defaults to the checkpoint directory.
+        checkpoint_path (str or Path, optional): Checkpoint file or its run directory.
         model_class (type[torch.nn.Module]): Architecture that matches the checkpoint.
         split (str, optional): Validation or Test. Defaults to both.
 
     Raises:
         KeyError: If the split name is unknown.
-        ValueError: If the checkpoint window length is incompatible or a split
-            has no complete windows or produces nonfinite results.
+        ValueError: If a split has no complete checkpoint-sized windows or
+            produces nonfinite results.
     """
     from sklearn.manifold import trustworthiness
 
-    data_dir, output_dir = Path(data_dir), Path(output_dir)
-    model, checkpoint = load_model(output_dir, model_class=model_class)
+    data_dir = Path(data_dir)
+    checkpoint_path = Path(checkpoint_path) if checkpoint_path is not None else Path(output_dir or OUTPUT_DIR) / "autoencoder.pt"
+    if checkpoint_path.is_dir():
+        checkpoint_path = checkpoint_path / "autoencoder.pt"
+    output_dir = Path(output_dir) if output_dir is not None else checkpoint_path.parent
+    model, checkpoint = load_model(checkpoint_path, model_class=model_class, check_window_size=False)
+    window_size = checkpoint["max_length"]
+    output_dir.mkdir(parents=True, exist_ok=True)
     device = "cuda" if torch.cuda.is_available() else "cpu"
     model.to(device)
-    print(f"Epoch {checkpoint['epoch']} | Latent dimensions: {checkpoint['latent_dim']} | {device}")
+    print(f"Epoch {checkpoint['epoch']} | Frames per window: {window_size} | "
+          f"Latent dimensions: {checkpoint['latent_dim']} | {device}")
     splits = {
         "Validation": [data_dir / p for p in checkpoint["val_files"]],
         "Test": sorted((data_dir / "test").glob("*.pt")),
@@ -120,7 +147,7 @@ def evaluate(data_dir=DATA_DIR, output_dir=OUTPUT_DIR, *, model_class=PoseAutoen
     selected_splits = splits.items() if split is None else [(split, splits[split])]
     n_neighbors = 5
     for split_name, files in selected_splits:
-        batches = DataLoader(PoseDataset(files, with_source=True), batch_size=32)
+        batches = DataLoader(PoseDataset(files, with_source=True, window_size=window_size), batch_size=32)
         originals, latents, errors = [], [], []
         for poses, paths, starts in batches:
             inputs = poses.to(device)
@@ -136,7 +163,7 @@ def evaluate(data_dir=DATA_DIR, output_dir=OUTPUT_DIR, *, model_class=PoseAutoen
             errors.append(mse.cpu())
 
         if not errors:
-            raise ValueError(f"{split_name}: No complete windows of {WINDOW_SIZE} frames.")
+            raise ValueError(f"{split_name}: No complete windows of {window_size} frames.")
 
         mse = torch.cat(errors)
         poses = torch.cat(originals)
@@ -170,16 +197,18 @@ def main():
     from .cnn_train import CNN_OUTPUT_DIR
 
     parser = argparse.ArgumentParser(description="Evaluate a pose autoencoder.")
-    parser.add_argument("--model", choices=("mlp", "cnn"), default="mlp")
+    parser.add_argument("--model", choices=("mlp", "cnn"), help="Override the architecture detected from the checkpoint")
+    parser.add_argument("--checkpoint", type=Path, help="Path to the autoencoder .pt file or its run directory")
     parser.add_argument("--data-dir", type=Path, default=DATA_DIR)
-    parser.add_argument("--output-dir", type=Path, help="Directory containing autoencoder.pt and receiving the evaluation results")
+    parser.add_argument("--output-dir", type=Path, help="Results directory (default: next to checkpoint); without --checkpoint also the checkpoint directory")
     parser.add_argument("--split", type=str.capitalize, choices=("Validation", "Test"))
     args = parser.parse_args()
     model_class, default_output_dir = {
         "mlp": (PoseAutoencoder, OUTPUT_DIR),
         "cnn": (CNNPoseAutoencoder, CNN_OUTPUT_DIR),
-    }[args.model]
-    evaluate(args.data_dir, args.output_dir or default_output_dir, model_class=model_class, split=args.split)
+    }[args.model or "mlp"]
+    evaluate(args.data_dir, args.output_dir if args.checkpoint else args.output_dir or default_output_dir,
+             checkpoint_path=args.checkpoint, model_class=model_class if args.model else None, split=args.split)
 
 
 if __name__ == "__main__":

@@ -18,7 +18,7 @@ def train_cnn_autoencoder(
 
     Args:
         data_dir (str or Path): Root of the pose data.
-        output_dir (str or Path): Directory for the checkpoint.
+        output_dir (str or Path): Root for a dedicated timestamped run directory.
         epochs (int): Maximum number of training epochs.
         latent_dim (int): Number of features in each latent vector.
 
