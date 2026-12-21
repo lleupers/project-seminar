@@ -1,4 +1,3 @@
-import argparse
 from datetime import datetime
 from pathlib import Path
 
@@ -7,7 +6,7 @@ from torch import nn
 from torch.utils.data import DataLoader, random_split
 
 from .dataset import WINDOW_SIZE, PoseDataset
-from .model import LATENT_DIM, PoseAutoencoder
+from .mlp import LATENT_DIM, PoseAutoencoder
 
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -18,7 +17,7 @@ EPOCHS = 300
 
 
 def run_epoch(model, loader, optimizer=None):
-    """Measure reconstruction MSE over one training or validation epoch.
+    """Measure reconstruction MSE over one training or validation epoch if optimizer is None.
 
     Args:
         model (nn.Module): Model that reconstructs pose windows.
@@ -56,7 +55,7 @@ def run_epoch(model, loader, optimizer=None):
             total_windows += len(poses)
 
     if not total_windows:
-        raise ValueError(f"No complete windows of {WINDOW_SIZE} frames.")
+        raise ValueError("No complete pose windows in this split.")
     return total_loss / total_windows
 
 
@@ -67,6 +66,7 @@ def train_autoencoder(
     latent_dim=LATENT_DIM,
     *,
     model_class=PoseAutoencoder,
+    window_size=WINDOW_SIZE,
 ):
     """Train on pose windows and save the best validation checkpoint.
 
@@ -75,6 +75,7 @@ def train_autoencoder(
         output_dir (str or Path): Root for a dedicated timestamped run directory.
         epochs (int): Maximum number of training epochs.
         latent_dim (int): Number of features in each latent vector.
+        window_size (int): Frames per window, saved with the checkpoint.
         model_class (type[nn.Module]): Model class accepting window length and latent size.
 
     Returns:
@@ -84,9 +85,12 @@ def train_autoencoder(
         ValueError: If fewer than two pose files are available or a split has no windows.
     """
     data_dir, output_dir = Path(data_dir), Path(output_dir)
+    if not isinstance(window_size, int) or window_size < 1:
+        raise ValueError("window_size must be a positive integer.")
     if epochs < 1 or latent_dim < 1:
         raise ValueError("epochs and latent_dim must be at least 1.")
     torch.manual_seed(42)
+    
     train_dir = data_dir / "train"
     if not train_dir.is_dir() and not (data_dir / "test").is_dir():
         train_dir = data_dir
@@ -97,12 +101,12 @@ def train_autoencoder(
     # Split by file so windows from the same recording stay in one split.
     val_size = max(1, len(files) // 5)
     train, val = random_split(files, [len(files) - val_size, val_size])
-    train_loader = DataLoader(PoseDataset(train, shuffle=True), batch_size=32)
-    val_loader = DataLoader(PoseDataset(val), batch_size=32)
+    train_loader = DataLoader(PoseDataset(train, shuffle=True, window_size=window_size), batch_size=32)
+    val_loader = DataLoader(PoseDataset(val, window_size=window_size), batch_size=32)
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    print(f"Videos: {len(train)} training, {len(val)} validation | Frames per window: {WINDOW_SIZE} | Latent dimensions: {latent_dim} | {device}")
-    model = model_class(WINDOW_SIZE, latent_dim).to(device)
+    print(f"Videos: {len(train)} training, {len(val)} validation | Frames per window: {window_size} | Latent dimensions: {latent_dim} | {device}")
+    model = model_class(window_size, latent_dim).to(device)
     optimizer = torch.optim.Adam(model.parameters(), lr=0.0001)
     model_type = "mlp" if model_class is PoseAutoencoder else "cnn"
     # State dicts do not store stride, padding or activation. Keep the actual
@@ -138,7 +142,7 @@ def train_autoencoder(
                 "model_state_dict": model.state_dict(),
                 "model_type": model_type,
                 **architecture_metadata,
-                "max_length": WINDOW_SIZE,
+                "max_length": window_size,
                 "latent_dim": latent_dim,
                 "epoch": epoch,
                 "val_loss": val_loss,
@@ -150,20 +154,3 @@ def train_autoencoder(
 
     return model_save_path
 
-
-def main():
-    """Parse command-line arguments and train the MLP autoencoder."""
-    parser = argparse.ArgumentParser(description="Train the MLP autoencoder.")
-    parser.add_argument("--data-dir", type=Path, default=DATA_DIR)
-    parser.add_argument("--output-dir", type=Path, default=OUTPUT_DIR)
-    parser.add_argument("--epochs", type=int, default=EPOCHS)
-    parser.add_argument("--latent-dim", type=int, default=LATENT_DIM)
-    args = parser.parse_args()
-    if args.epochs < 1 or args.latent_dim < 1:
-        parser.error("--epochs and --latent-dim must be at least 1.")
-    checkpoint = train_autoencoder(args.data_dir, args.output_dir, args.epochs, args.latent_dim)
-    print(f"MLP checkpoint: {checkpoint}")
-
-
-if __name__ == "__main__":
-    main()

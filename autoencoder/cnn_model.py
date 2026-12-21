@@ -15,53 +15,63 @@ class CNNPoseAutoencoder(nn.Module):
     Args:
         max_length (int): Number of frames per window.
         latent_dim (int): Number of features in each latent vector.
+        first_channels, encoded_channels (int): Convolution channel counts.
+        kernel_size, stride, padding (int): Settings shared by both convolutions.
+        activation (str): Name of the torch.nn activation class.
 
     Raises:
         ValueError: If the window is too short for the convolution settings.
     """
 
-    def __init__(self, max_length, latent_dim=LATENT_DIM):
+    def __init__(
+        self, max_length, latent_dim=LATENT_DIM, *,
+        first_channels=FIRST_CHANNELS, encoded_channels=ENCODED_CHANNELS,
+        kernel_size=KERNEL_SIZE, stride=STRIDE, padding=PADDING,
+        activation=ACTIVATION.__name__,
+    ):
         super().__init__()
         self.shape = (max_length, 88, 3)
         self.pose_channels = self.shape[1] * self.shape[2]
 
+        activation_class = getattr(nn, activation)
+
         # Restore the exact input length of each strided convolution in the decoder.
-        length_offset = 2 * PADDING - KERNEL_SIZE
-        first_steps, first_output_padding = divmod(max_length + length_offset, STRIDE)
+        length_offset = 2 * padding - kernel_size
+        first_steps, first_output_padding = divmod(max_length + length_offset, stride)
         first_length = first_steps + 1
-        encoded_steps, encoded_output_padding = divmod(first_length + length_offset, STRIDE)
+        encoded_steps, encoded_output_padding = divmod(first_length + length_offset, stride)
         encoded_length = encoded_steps + 1
         if first_length < 1 or encoded_length < 1:
             raise ValueError("The kernel size, stride, and padding are incompatible with the window length.")
-        encoded_size = ENCODED_CHANNELS * encoded_length
+        encoded_size = encoded_channels * encoded_length
 
         self.encoder = nn.Sequential(
-            nn.Conv1d(self.pose_channels, FIRST_CHANNELS, KERNEL_SIZE, STRIDE, PADDING),
-            ACTIVATION(),
-            nn.Conv1d(FIRST_CHANNELS, ENCODED_CHANNELS, KERNEL_SIZE, STRIDE, PADDING),
-            ACTIVATION(),
+            nn.Conv1d(self.pose_channels, first_channels, kernel_size, stride, padding),
+            activation_class(),
+            nn.Conv1d(first_channels, encoded_channels, kernel_size, stride, padding),
+            activation_class(),
             nn.Flatten(start_dim=1),
             nn.Linear(encoded_size, latent_dim),
         )
         self.decoder = nn.Sequential(
             nn.Linear(latent_dim, encoded_size),
-            ACTIVATION(),
-            nn.Unflatten(1, (ENCODED_CHANNELS, encoded_length)),
+            activation_class(),
+            nn.Unflatten(1, (encoded_channels, encoded_length)),
             nn.ConvTranspose1d(
-                ENCODED_CHANNELS,
-                FIRST_CHANNELS,
-                KERNEL_SIZE,
-                STRIDE,
-                PADDING,
+                encoded_channels,
+                first_channels,
+                kernel_size,
+                stride,
+                padding,
                 output_padding=encoded_output_padding,
             ),
-            ACTIVATION(),
+            activation_class(),
             nn.ConvTranspose1d(
-                FIRST_CHANNELS,
+                first_channels,
                 self.pose_channels,
-                KERNEL_SIZE,
-                STRIDE,
-                PADDING,
+                kernel_size,
+                stride,
+                padding,
                 output_padding=first_output_padding,
             ),
         )

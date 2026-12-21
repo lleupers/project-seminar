@@ -14,3 +14,5 @@ scikit-learn
 pandas
 requests
 datasets
+
+pillow>=10.1

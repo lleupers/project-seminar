@@ -1,37 +1,105 @@
-# Pose autoencoders
+# Pose-Autoencoder
 
-Eine deutsche Übersicht aller CLI-Flags, Standardwerte und Beispielbefehle einschließlich kNN steht in [FLAGS.md](FLAGS.md).
-
-This folder trains pose autoencoders, compares their reconstructions, and exports latent vectors for kNN. Both models use 225-frame windows with 88 3D landmarks per frame.
-
-- **MLP** ([model.py](model.py)) uses fully connected layers on flattened pose windows. Each run saves `autoencoder.pt` in `outputs/windows_225/mlp_latent_<dim>_<timestamp>/` inside this folder.
-- **CNN** ([cnn_model.py](cnn_model.py)) uses 1D convolutions over time. Each run saves `autoencoder.pt` in `outputs/windows_225/cnn/cnn_latent_<dim>_<timestamp>/`.
-
-Timestamps include microseconds. Each training run gets a new directory, so previous checkpoints are preserved. Training prints the full checkpoint path. Both trainers accept `--latent-dim`, `--epochs`, `--data-dir`, and `--output-dir` (the root for run directories).
-
-## Run from the repository root
-
-Use a Python environment with the dependencies from [requirements.txt](../requirements.txt). Training and evaluation read pose tensors from `data_processing/poses/rwth/` by default.
-
-| Task | MLP | CNN |
-| --- | --- | --- |
-| Train | `python -m autoencoder.train` | `python -m autoencoder.cnn_train` |
-| Evaluate | `python -m autoencoder.evaluate --checkpoint "path/to/mlp/autoencoder.pt"` | `python -m autoencoder.evaluate --checkpoint "path/to/cnn/autoencoder.pt"` |
-| Export SignDict vectors | `python -m autoencoder.export --checkpoint "path/to/mlp/autoencoder.pt"` | `python -m autoencoder.export --checkpoint "path/to/cnn/autoencoder.pt"` |
-
-For example, train an MLP with `python -m autoencoder.train --latent-dim 64 --epochs 100`, then copy its printed checkpoint path into the evaluation/export command. `--checkpoint` also accepts the run directory containing `autoencoder.pt`; GIFs and CSVs are then saved inside that directory. The architecture and latent dimension are detected from the checkpoint, including older MLP/CNN checkpoints. Use `--model mlp` or `--model cnn` only to override architecture detection.
-
-Evaluation and export accept `--data-dir` and `--output-dir`. Results go next to the selected checkpoint by default; `--output-dir` can place them elsewhere. Without `--checkpoint`, the previous directory-based behavior remains available (`--output-dir` must contain `autoencoder.pt`, or the legacy default location is used). New runs must be selected explicitly by path; no latest run is chosen automatically.
-
-- **Evaluation** prints reconstruction MSE and trustworthiness for validation and test data and saves median and P90 reconstruction GIFs next to the checkpoint. Use `--split validation` or `--split test` to evaluate one split.
-- **Export** encodes the existing `train/` and `test/` splits under `data_processing/poses/dictionary_tensors/` with the selected checkpoint. Clips are split into nonoverlapping windows, with one CSV row per window; short final windows are padded with boundary poses. Sample IDs include the window index, and frame bounds refer to the original clip. It saves `signdict_train.csv` and `signdict_test.csv` next to the checkpoint.
-
-For one vector per complete clip using a trained 25-frame model, run `python -m autoencoder.export_aggregated`. It encodes all complete model-sized windows separately for each `.pt` and takes their coordinatewise latent median, dropping partial windows without padding. Clips shorter than one model window are skipped and reported. Train/test CSVs go into `median_per_clip/` inside the selected checkpoint directory. This assumes one gloss per input clip; labels are derived from filenames. The default checkpoint is the CNN run `cnn_latent_256_20261214_172714_102150`; see [FLAGS.md](FLAGS.md) for options and the corresponding kNN command. The earlier padded mean export is still available with `--window-size 225`.
-
-Test kNN with the CSVs from a specific run:
+Alle Versuche starten vom Repository-Hauptordner mit:
 
 ```bash
-python -m k_nearest_neighbor.test_knn --data-dir "autoencoder/outputs/windows_225/mlp_latent_64_<timestamp>" --k 1
+python -m autoencoder.run
 ```
 
-The selected directory must contain `signdict_train.csv` and `signdict_test.csv`. `--data-dir` is used directly for both MLP and CNN runs; `--model cnn` does not append another `cnn/` directory to it. Without `--data-dir`, the previous model-specific default directory is used. The command prints the selected CSV directory.
+Vorher `ACTION` und bei Auswertungen `CHECKPOINT` in `run.py` setzen.
+Aktuell stehen dort `ACTION = "evaluate"` und `CHECKPOINT = None`; ohne
+Checkpoint endet der Aufruf daher mit einer entsprechenden Fehlermeldung.
+
+Python ab 3.12 und die Pakete aus `requirements.txt` werden benötigt.
+Die Einstellungen stehen oben in `run.py`. Optional überschreiben `--action` und
+`--checkpoint` die dort eingetragenen Werte:
+
+```bash
+python -m autoencoder.run --action train
+python -m autoencoder.run --action evaluate --checkpoint "autoencoder/outputs/.../autoencoder.pt"
+python -m autoencoder.run --action export --checkpoint "autoencoder/outputs/.../autoencoder.pt"
+python -m autoencoder.run --action knn --checkpoint "autoencoder/outputs/.../autoencoder.pt"
+python -m autoencoder.run --action mpjpe --checkpoint "autoencoder/outputs/.../autoencoder.pt"
+```
+
+Der Checkpoint kann auch als Trainingsordner angegeben werden. Ein Modell muss dabei
+nicht angegeben werden: MLP/CNN, Fenstergröße und Latent-Dimension stammen aus dem
+Checkpoint. `MODEL` wird ausschließlich für neues Training verwendet. Für neues
+Training `CHECKPOINT = None` lassen; bestehende Checkpoints werden nicht weitertrainiert.
+
+## Einstellungen
+
+| Einstellung | Bedeutung |
+| --- | --- |
+| `ACTION` | `train`, `evaluate`, `export`, `knn` oder `mpjpe` |
+| `MODEL` | `mlp` oder `cnn` für neues Training |
+| `WINDOW_SIZE` | Frames pro Trainingsfenster, standardmäßig 225 (9 Sekunden bei 25 FPS) |
+| `LATENT_DIM` | Länge des Latent-Vektors, standardmäßig 512 |
+| `EPOCHS` | Maximale Trainingsdauer, standardmäßig 300 |
+| `CHECKPOINT` | Pfad zur gespeicherten `autoencoder.pt` oder zu ihrem Trainingsordner |
+| `SPLIT` | `validation` oder `test` für `evaluate` und `mpjpe`; Export und kNN verwenden immer die SignDict-Train-/Test-Dateien |
+| `POSE_DIR` | Pose-Daten für Training und Rekonstruktionsauswertung |
+| `SIGNDICT_DIR` | SignDict-Daten mit `train/` und `test/` für den Export |
+| `OUTPUT_DIR` | Optionaler Ausgabeordner; Standardziele je Aktion siehe unten |
+
+`WINDOW_SIZE`, `LATENT_DIM` und `MODEL` gelten für neues Training. Auswertung und Export
+lesen Architektur und Fenstergröße aus dem Checkpoint. Eine neue Fenstergröße erfordert
+ein entsprechend trainiertes Modell. Checkpoints benötigen die beim Training gespeicherten
+Modellmetadaten; historische Formate werden nicht unterstützt.
+MPJPE unterstützt derzeit nur CNN-Checkpoints.
+
+## Typischer Ablauf
+
+1. `ACTION = "train"`, `CHECKPOINT = None` und Modell, Fenstergröße, Latent-Dimension sowie Epochenzahl einstellen.
+2. Starten. Den ausgegebenen Checkpoint-Pfad in `CHECKPOINT` eintragen.
+3. Mit `ACTION = "evaluate"` MSE und Trustworthiness berechnen und GIFs erzeugen.
+4. Mit `ACTION = "export"` die SignDict-Vektoren exportieren.
+5. Mit `ACTION = "knn"` Accuracy für k=1 und k=3 sowie Top-5-Accuracy berechnen.
+6. Optional mit `ACTION = "mpjpe"` die zusätzlichen CNN-Pose-Metriken auswerten.
+
+Für kNN muss `OUTPUT_DIR` auf denselben CSV-Ordner wie beim Export zeigen;
+bei `None` liegen die CSVs neben dem Checkpoint. Training legt immer einen neuen
+Zeitstempelordner an. Vorhandene Trainingsläufe werden nicht überschrieben.
+Erneute Auswertungen und Exporte im selben Ordner ersetzen ihre Ergebnisdateien.
+
+Bei `OUTPUT_DIR = None` gelten folgende Ziele:
+
+- `train`: Neuer Trainingsordner unter `autoencoder/outputs/windows_<WINDOW_SIZE>/<MODEL>/`.
+- `evaluate`: `evaluation.csv` und GIFs im Checkpoint-Ordner.
+- `export`: `signdict_train.csv` und `signdict_test.csv` im Checkpoint-Ordner.
+- `knn`: Liest die CSVs aus dem Checkpoint-Ordner und gibt Ergebnisse im Terminal aus.
+- `mpjpe`: `<SPLIT>.csv` und `<SPLIT>.manifest.json` unter `autoencoder/outputs/evaluation/`.
+  Das Manifest dokumentiert die ausgewerteten Dateien und Framebereiche.
+
+Die Rekonstruktionsauswertung speichert zusätzlich `evaluation.csv` neben den GIFs
+(standardmäßig im Checkpoint-Ordner). Sie enthält Checkpoint-Pfad, Modelltyp, Split,
+Epoche, Fenstergröße, Latent-Dimension, Fensteranzahl, MSE, Trustworthiness samt k
+und Rechengerät. Pro Checkpoint und Split bleibt eine Zeile erhalten; erneutes
+Auswerten aktualisiert diese Zeile. Validation und Test bleiben getrennt gespeichert.
+Bei weniger als elf Fenstern bleibt Trustworthiness leer, da sie nicht berechnet wird.
+
+## Was passiert im Code?
+
+- `dataset.py`: Lädt Tensoren `[Frames, 88, 3]` und bildet vollständige, nicht
+  überlappende Fenster. Unvollständige Trainingsfenster entfallen.
+- `mlp.py`: MLP-Autoencoder mit vollständig verbundenen Schichten und ReLU.
+  Ein Fenster wird flachgezogen, komprimiert und wieder rekonstruiert.
+- `cnn_model.py`: CNN-Autoencoder mit Faltungen entlang der Zeitachse.
+  Die 88 × 3 Koordinaten dienen als 264 Kanäle.
+- `train.py`: Gemeinsames Training mit Adam und MSE. Aufteilung nach Dateien
+  in ungefähr 80 % Training und 20 % Validierung, Seed 42. Speichert den besten
+  Validierungscheckpoint; Abbruch nach zehn Epochen ohne Verbesserung.
+- `load_checkpoint.py`: Lädt MLP/CNN anhand des Modelltyps und der gespeicherten Konfiguration.
+- `evaluate.py`: Rekonstruktions-MSE, Trustworthiness (k=5, mindestens elf Fenster)
+  und GIFs für Median und 90. Perzentil des Fensterfehlers. GIFs zeigen XY-Koordinaten.
+- `mpjpe_evaluate.py`: MPJPE gesamt, Hände und übrige Punkte sowie Geschwindigkeitsfehler.
+  Vergleiche unterschiedlicher Fenstergrößen verwenden gemeinsame Framebereiche.
+- `export.py`: Ein Latent-Vektor pro SignDict-Fenster. Kurze Clips und Restfenster
+  werden mit Randposen aufgefüllt. Labels kommen aus den Dateinamen.
+- `run.py`: Einstellungen und Aufruf des gewählten Ablaufs, einschließlich kNN
+  aus `k_nearest_neighbor/`.
+
+Der Export erzeugt `signdict_train.csv` und `signdict_test.csv` mit Metadaten und
+`z0` bis `z<N-1>`. Train und Test verwenden denselben Encoder. Die bisherige
+Median-/Mittelwertaggregation und der separate RWTH-CSV-Export wurden entfernt.
+Imports aus `data_processing` bleiben bestehen; es gibt keine Imports aus `prototype`.

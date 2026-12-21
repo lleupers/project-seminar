@@ -1,3 +1,5 @@
+"""Evaluate kNN accuracy on exported SignDict latent vectors."""
+
 import argparse
 from pathlib import Path
 
@@ -7,37 +9,50 @@ else:
     from kNN import KNN
 
 
-DATA_DIR = Path(__file__).resolve().parents[1] / "autoencoder" / "outputs" / "windows_225"
+def _print_accuracy(name, correct, total):
+    """Use the same output format for regular and Top-5 accuracy."""
+    print(f"{name}: {correct / total:.2%} ({correct}/{total} correct)")
+
+
+def evaluate_knn(data_dir, model="mlp", ks=(1, 3)):
+    """Report accuracy for each k and Top-5 accuracy once using exported CSVs."""
+    data_dir = Path(data_dir)
+    ks = tuple(ks)
+    if not ks:
+        raise ValueError("Provide at least one k value.")
+
+    print(f"CSV directory: {data_dir.resolve()}")
+    print(f"Autoencoder: {model}")
+
+    knn = KNN()
+    test_vectors, test_labels, test_ids, _ = knn._read_latents(data_dir / "signdict_test.csv")
+    sample_count = len(test_labels)
+    for k in ks:
+        knn.train(data_dir / "signdict_train.csv", k=k)
+        if set(test_ids).intersection(knn.ids):
+            raise ValueError("Training and test sets contain overlapping sample IDs.")
+        predicted, _, _ = knn.predict(test_vectors)
+        correct = int((predicted == test_labels).sum())
+        _print_accuracy(f"Accuracy (k={k})", correct, sample_count)
+
+    top5_correct = 0
+    for vector, label in zip(test_vectors, test_labels):
+        candidates = knn.predict_candidates(vector, n=5)
+        top5_correct += any(candidate == label for candidate, _ in candidates)
+
+    _print_accuracy("Top-5 accuracy", top5_correct, sample_count)
 
 
 def main():
-    parser = argparse.ArgumentParser(description="kNN mit den exportierten SignDict-Vektoren testen")
-    parser.add_argument("--model", choices=("mlp", "cnn"), default="mlp", help="Autoencoder (Standard: mlp)")
-    parser.add_argument("--data-dir", type=Path, help="Ordner mit signdict_train.csv und signdict_test.csv; hat Vorrang vor dem Standardordner von --model")
-    parser.add_argument("--k", type=int, default=1, help="Anzahl der Nachbarn (Standard: 1)")
+    parser = argparse.ArgumentParser(description="Evaluate kNN on exported SignDict latent vectors.")
+    parser.add_argument("--data-dir", type=Path, required=True,
+                        help="Directory containing signdict_train.csv and signdict_test.csv.")
+    parser.add_argument("--model", choices=("mlp", "cnn"), default="mlp",
+                        help="Autoencoder name shown in the results (default: mlp).")
+    parser.add_argument("--k", type=int, nargs="+", default=(1, 3),
+                        help="Neighbor counts to evaluate (default: 1 3).")
     args = parser.parse_args()
-    data_dir = args.data_dir if args.data_dir is not None else DATA_DIR / "cnn" if args.model == "cnn" else DATA_DIR
-    print(f"CSV-Ordner: {data_dir.resolve()}")
-
-    knn = KNN()
-    knn.train(data_dir / "signdict_train.csv", k=args.k)
-    vectors, labels, ids, _ = knn._read_latents(data_dir / "signdict_test.csv")
-    if set(ids).intersection(knn.ids):
-        raise ValueError("Training und Test enthalten gemeinsame Sample-IDs.")
-
-    predicted, _, _ = knn.predict(vectors)
-    correct = predicted == labels
-    print(f"Model {args.model} | k={args.k} | Accuracy {correct.mean():.2%} ({correct.sum()}/{len(labels)} richtig)")
-
-    top5_correct = 0
-    for vector, label, sample_id in zip(vectors, labels, ids):
-        candidates = knn.predict_candidates(vector, n=5)
-        hit = any(candidate == label for candidate, _ in candidates)
-        top5_correct += hit
-        candidate_text = ", ".join(f"{candidate} ({distance:.6f})" for candidate, distance in candidates)
-        # print(f"{sample_id} | Soll {label} | Top 5 {candidate_text} | Treffer {'ja' if hit else 'nein'}")
-
-    print(f"Model {args.model} | Top-5 Accuracy {top5_correct / len(labels):.2%} ({top5_correct}/{len(labels)} richtig)")
+    evaluate_knn(args.data_dir, args.model, args.k)
 
 
 if __name__ == "__main__":

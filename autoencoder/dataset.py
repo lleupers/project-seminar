@@ -22,9 +22,9 @@ def index_signdict_clips(data_dir):
     clips = []
     for path in sorted(Path(data_dir).glob("*.pt")):
         if path.is_file():
-            parts = path.stem.rsplit("_", 2)
+            parts = path.stem.rsplit("_", 2) # example: "GLOSS_123_456" -> ["GLOSS", "123", "456"]
             while len(parts) > 1 and parts[-1].isdecimal():
-                parts.pop()
+                parts.pop() # remove numeric IDs from the end -> ["GLOSS"]
             clips.append((path, "_".join(parts).strip().upper()))
     return clips
 
