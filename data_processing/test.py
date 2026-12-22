@@ -4,8 +4,9 @@ displays poses in matlib
 
 import argparse
 import matplotlib.pyplot as plt
-from matplotlib.animation import FuncAnimation
 import torch
+from matplotlib.animation import FuncAnimation
+from dataset import pose_generator
 
 DEFAULT_TENSOR_PATH = "dictionary_tensors/train/1_181.pt"
 
@@ -28,7 +29,9 @@ def main():
     args = parse_args()
 
     # ---- your data: shape (T, N, 3) ----
-    data = torch.load(args.tensor)  # next(pose_gen)
+    # pose_gen = pose_generator(50)
+    # data = next(pose_gen)
+    data = torch.load(args.tensor)
     if type(data) is tuple:
         data = data[0]
     T, N, _ = data.shape

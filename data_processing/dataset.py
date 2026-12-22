@@ -3,8 +3,6 @@ import torch
 import torch.nn.functional as F
 import random
 
-from random import randint
-
 
 def resize_time_series(x, target_length):
     """
@@ -49,12 +47,12 @@ def iterate_sliding_window(time_series, window_size, stride):
 
 def choose_window(time_series, words, window_size):
     T = time_series.shape[0]
-    i = random.randint(len(words))
+    i = random.randint(0, len(words) - 1)
     word = words[i]
     start = end = i
-    while (words[start] == word) and (start > 0):
+    while (start > 0) and (words[start] == word):
         start -= 1
-    while (words[end] == word) and (end < T):
+    while (end < T) and (words[end] == word):
         end += 1
 
     if end - start != window_size:
@@ -94,7 +92,7 @@ def pose_generator(
             if frame_low == frame_high:
                 framerate = frame_low
             else:
-                framerate = randint(frame_low, frame_high)
+                framerate = random.randint(frame_low, frame_high)
 
             new_window_size = int((window_size / framerate) * 25)
             window, word = choose_window(time_series, words, new_window_size)
