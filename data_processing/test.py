@@ -1,5 +1,6 @@
 """
-displays poses in matlib
+displays sequences of poses as animations in matlib
+AI-generated
 """
 
 import argparse
@@ -30,7 +31,7 @@ def main():
 
     # ---- your data: shape (T, N, 3) ----
     # pose_gen = pose_generator(50)
-    # data = next(pose_gen)
+    # data, word = next(pose_gen)
     data = torch.load(args.tensor)
     if type(data) is tuple:
         data = data[0]

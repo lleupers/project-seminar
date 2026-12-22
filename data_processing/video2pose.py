@@ -6,11 +6,15 @@ import numpy as np
 # Todo: opening and closing
 class Video2Pose:
     """
-    translates videos into pose sequences. Also provides function for sliding window iteration and saving tensors
+    Class to help translate videos into pose sequences
     """
 
     def __init__(self, min_confidence: float = 0.5):
-        """Constructor"""
+        """Class to help translate videos into pose sequences
+
+        Args:
+            min_confidence (float, optional): Minimum confidence required to detect a pose. Defaults to 0.5.
+        """
         BaseOptions = mp.tasks.BaseOptions
         self.HolisticLandmarker = mp.tasks.vision.HolisticLandmarker
         HolisticLandmarkerOptions = mp.tasks.vision.HolisticLandmarkerOptions
@@ -112,7 +116,7 @@ class Video2Pose:
         return_transform: bool = False,
     ):
         """
-        Full 3D hand stabilization using a rigid frame built from 3 landmarks.
+        Full 3D hand stabilization using a rigid frame built from 3 landmarks. AI-generated
 
         Builds an orthonormal frame from the 3 points:
             e1 = normalize(point1 - anchor)
@@ -215,13 +219,14 @@ class Video2Pose:
         return result
 
     def image2pose(self, img: np.ndarray, current_ms: float) -> torch.Tensor:
-        """Process a video into a sequence of Landmarks
+        """Convert an image of a person signing into a pose tensor
 
         Args:
-            cap (cv2.VideoCapture): OpenCV VideoCapture
+            img (np.ndarray): Image represented by a 3D numpy array. Extracted from a video
+            current_ms (float): amount of milliseconds that have elapsed in the video
 
         Returns:
-            torch.Tensor: sequence of poses
+            torch.Tensor: A §D Tensor: [Frames, Keypoints, 3]
         """
 
         frame_mp = mp.Image(image_format=mp.ImageFormat.SRGB, data=img)
@@ -252,4 +257,5 @@ class Video2Pose:
         return sample, True
 
     def reset_detector(self):
+        """resets the detector for a new video"""
         self.landmarker = self.HolisticLandmarker.create_from_options(self.options)

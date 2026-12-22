@@ -10,14 +10,25 @@ from video2pose import Video2Pose
 
 
 class RWTH_Processor:
+    """Processes videos of the RWTH dataset"""
+
     def __init__(
         self,
-        dataset_path,
-        alignment_file_path,
-        training_class_path,
-        classes_out,
-        confidence,
+        dataset_path: str,
+        alignment_file_path: str,
+        training_class_path: str,
+        classes_out: str,
+        confidence: float,
     ):
+        """Processes videos of the RWTH dataset
+
+        Args:
+            dataset_path (str): path to RWTH Phoenix-2014 Dataset
+            alignment_file_path (str): Path to train.alignment file w.r.t dataset_path
+            training_class_path (str): Path to trainingClasses.txt file w.r.t dataset_path
+            classes_out (str): Where the token - dictionary map should be saved
+            confidence (float): Minimum confidence required to detect a pose
+        """
         self.dataset_path = dataset_path
         alignment_file = open(f"{dataset_path}/{alignment_file_path}")
         class_file = open(f"{dataset_path}/{training_class_path}")
@@ -26,7 +37,7 @@ class RWTH_Processor:
         self.v2p = Video2Pose(confidence)
 
         print("Preprocessing Classes")
-        next(class_file)
+        next(class_file)  # skip header
         for row in tqdm(class_file):
             row = row.strip("\n")
             word, token = row.split(" ")
@@ -55,7 +66,16 @@ class RWTH_Processor:
 
             self.videos[-1].append((path, token))
 
-    def process_videos(self, train_dir, test_dir, test_split=0.2):
+    def process_videos(
+        self, video_files, train_dir: str, test_dir: str, test_split: float = 0.2
+    ):
+        """iterates over all videos in the phoenix-2014 dataset and saves them as sequences of poses
+
+        Args:
+            train_dir (str): where training data should be saved
+            test_dir (str): where testing data should be saved
+            test_split (float, optional): fraction of the dataset to be held back for testing. Defaults to 0.2.
+        """
         for video_files in tqdm(self.videos):
             video_path = video_files[-1][0]
             video_name = video_path.split("/")[-3]

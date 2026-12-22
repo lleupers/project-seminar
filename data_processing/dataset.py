@@ -4,10 +4,16 @@ import torch.nn.functional as F
 import random
 
 
-def resize_time_series(x, target_length):
-    """
-    x: [T, F1, F2]
-    returns: [target_length, F1, F2]
+def resize_time_series(x: torch.Tensor, target_length: int) -> torch.Tensor:
+    """Takes a tensor of shape [X, Y, Z] and interpolates it into [target_length, Y, Z]
+    This function was AI-generated
+
+    Args:
+        x (torch.Tensor): 3D-Tensor
+        target_length (int): Target length for resizing
+
+    Returns:
+        torch.Tensor: Resized tensor
     """
     T, F1, F2 = x.shape
 
@@ -28,24 +34,22 @@ def resize_time_series(x, target_length):
     return x_out  # [target_length, F1, F2]
 
 
-def get_num_windows(time_series, window_size, stride):
-    if window_size < 1 or stride < 1:
-        raise ValueError("window size and stride can't be zero")
-    T = time_series.shape[0]
-    if window_size <= 0 or T < window_size:
-        return 0
-    return (T - window_size) // stride
+def choose_window(
+    time_series: torch.Tensor, words: list[str], window_size: int
+) -> torch.Tensor:
+    """generator that returns randomly chosen slices centered on a sign
 
+    Args:
+        time_series (torch.Tensor): Sequence of poses of [frames, pose, vectors]
+        words (list[str]): list of words of which pose belongs to which sign
+        window_size (int): size of the window to be returned
 
-def iterate_sliding_window(time_series, window_size, stride):
-    n = get_num_windows(time_series, window_size, stride)
-    for i in range(n):
-        start = i * stride
-        window = time_series[start : start + window_size]
-        yield window.clone()
+    Raises:
+        ValueError: if the time series is shorter than the window size
 
-
-def choose_window(time_series, words, window_size):
+    Returns:
+        torch.Tensor: Tensor of size [window_size, number of vectors in pose, 3]
+    """
     T = time_series.shape[0]
     i = random.randint(0, len(words) - 1)
     word = words[i]
@@ -57,7 +61,7 @@ def choose_window(time_series, words, window_size):
 
     if end - start != window_size:
         midpoint = end - start // 2
-        start = min(midpoint - (window_size // 2), 0)
+        start = max(midpoint - (window_size // 2), 0)
         end = start + window_size
     if end >= T:
         raise ValueError("Time series too short!")
@@ -72,18 +76,20 @@ def pose_generator(
     training_steps: int = 800000,
     num_repeats: int = 10,
 ):
-    """A generator yielding poses
+    """A windows of pose sequences signifying signs, along with words. Framerate can be sampled randomly. To be used with pytorch IterableDataset
 
     Args:
-        window_size (int): Number of timesteps the window encompasses
-        padding (int, optional): How often the first and last frame are repeated. Defaults to 0.
-        frame_low (int, optional): Lowest possible framerate. Framerate is picked from a uniform random distribution. Defaults to 25.
-        frame_high (int, optional): Highest possible framerate. Framerate is picked from a uniform random distribution. Defaults to 25.
-        dataset_path (str, optional): Path to Dataset. Defaults to "./poses/train".
+        window_size (int): Length of windows
+        frame_low (int, optional): lowest possible framerate to be sampled. Defaults to 25.
+        frame_high (int, optional): highest possible framerate to be sampled. Defaults to 25.
+        dataset_path (str, optional): path to processed rwth dataset. Defaults to "./poses/train".
+        training_samples (int, optional): Number of training samples in epoch. Defaults to 800000.
+        num_repeats (int, optional): Number of times windows from the same video should be sampled. Defaults to 10.
 
     Yields:
-        torch.Tensor: Tensor of poses shaped [window_size, 88, 3]
+        torch.Tensor: Sequence of poses of length window_size
     """
+
     files = glob.glob(f"{dataset_path}/*.pt")
     for _ in range(training_steps // num_repeats):
         pose_file = random.choice(files)

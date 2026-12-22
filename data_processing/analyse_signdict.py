@@ -5,6 +5,7 @@ resolution, and duration stats, plus the 10 shortest and 10 longest videos
 and a framerate distribution breakdown. Each folder is reported separately,
 followed by a combined report across all folders.
 Requires: opencv-python  (pip install opencv-python)
+AI-generated
 """
 
 import os

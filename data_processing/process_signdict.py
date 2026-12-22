@@ -19,8 +19,7 @@ def save_files(
     Args:
         filepaths (str): Paths to video files
         output_dir (str): Path to where tensors should be saved
-        framerate (int): Framerates for the sequences to be converted to. Defaults to 25
-        window_size (int): Length of sequences. Defaults to 225
+        confidence (str): Minimum confidence required to detect a pose
     """
     v2p = Video2Pose(confidence)
     cap = cv2.VideoCapture(filepath)
@@ -45,6 +44,13 @@ def save_files(
 
 
 def main(files: list[str], out_path: str, confidence: float = 0.3):
+    """Save all videos in a dictionary_path as tensors of pose sequences. Parallelized version of save_files
+
+    Args:
+        filepaths (str): Paths to video files
+        output_dir (str): Path to where tensors should be saved
+        confidence (str): Minimum confidence required to detect a pose
+    """
     num_workers = os.cpu_count() // 2
     with ProcessPoolExecutor(max_workers=num_workers) as ex:
         futures = [ex.submit(save_files, vf, out_path, confidence) for vf in files]

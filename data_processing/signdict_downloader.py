@@ -1,3 +1,10 @@
+"""
+Downloads all videos on signdict.org
+if there are multiple videos per entry, one is saved in the testing directory.
+The rest is saved in the training directory. Used for KNN-Classifier
+AI-generated
+"""
+
 import requests
 import json
 import os
