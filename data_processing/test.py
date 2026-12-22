@@ -19,7 +19,7 @@ def parse_args():
         "-t",
         type=str,
         default=DEFAULT_TENSOR_PATH,
-        help="Path to the .pt tensor file (default: %(default)s)",
+        help="Path to the .pt tensor file",
     )
     return parser.parse_args()
 
@@ -29,15 +29,17 @@ def main():
 
     # ---- your data: shape (T, N, 3) ----
     data = torch.load(args.tensor)  # next(pose_gen)
+    if type(data) is tuple:
+        data = data[0]
     T, N, _ = data.shape
     data = data.detach().cpu().numpy()  # -> (T, N, 3) numpy
 
     # Split the 88 keypoints into body parts
     parts = {
         "Mouth": slice(0, 40),
-        "Arms": slice(40, 46),
-        "Left hand": slice(46, 67),
-        "Right hand": slice(67, 88),
+        "Arms": slice(40, 48),
+        "Left hand": slice(48, 69),  # nice
+        "Right hand": slice(69, 90),
     }
 
     fig = plt.figure(figsize=(12, 10))

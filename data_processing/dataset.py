@@ -1,18 +1,17 @@
 import glob
 import torch
 import torch.nn.functional as F
+import random
 
 from random import randint
 
 
-def convert_framerates(x, source_fps, target_fps):
+def resize_time_series(x, target_length):
     """
     x: [T, F1, F2]
     returns: [target_length, F1, F2]
     """
     T, F1, F2 = x.shape
-
-    target_length = int((T / source_fps) * target_fps)
 
     # 1) Move time to the last dim, flatten F1*F2 into a single "channel" axis
     x_t = x.permute(1, 2, 0).contiguous()  # [F1, F2, T]
@@ -31,63 +30,54 @@ def convert_framerates(x, source_fps, target_fps):
     return x_out  # [target_length, F1, F2]
 
 
-def pad_sequence(time_series: torch.Tensor, window_size: int):
-    """
-    pad a sequence of poses
-
-    Args:
-        time_series (torch.Tensor): a sequence of poses
-        window_size (int): final window size after padding
-    """
+def get_num_windows(time_series, window_size, stride):
+    if window_size < 1 or stride < 1:
+        raise ValueError("window size and stride can't be zero")
     T = time_series.shape[0]
-    pad_size1 = (window_size - T) // 2
-    pad_size2 = window_size - pad_size1 - T
-
-    pad1 = time_series[0].unsqueeze(0).repeat(pad_size1, 1, 1)
-    pad2 = time_series[-1].unsqueeze(0).repeat(pad_size2, 1, 1)
-
-    window = torch.cat([pad1, time_series, pad2])
-
-    return window
-
-
-def get_num_windows(time_series, window_size, stride, padding):
-    real_window = window_size - 2 * padding
-    T = time_series.shape[0]
-    if real_window <= 0 or T < real_window:
+    if window_size <= 0 or T < window_size:
         return 0
-    return (T - real_window) // stride + 1
+    return (T - window_size) // stride
 
 
-def iterate_sliding_window(time_series, window_size, stride, padding):
-    real_window = window_size - 2 * padding
-    T = time_series.shape[0]
-    n = get_num_windows(time_series, window_size, stride, padding)
+def iterate_sliding_window(time_series, window_size, stride):
+    n = get_num_windows(time_series, window_size, stride)
     for i in range(n):
         start = i * stride
-        real = time_series[start : start + real_window]
-        if padding > 0:
-            left = real[0:1].repeat(padding, 1, 1)
-            right = real[-1:].repeat(padding, 1, 1)
-            window = torch.cat([left, real, right], dim=0)
-        else:
-            window = real
-        yield (window.clone(), window.clone())
+        window = time_series[start : start + window_size]
+        yield window.clone()
+
+
+def choose_window(time_series, words, window_size):
+    T = time_series.shape[0]
+    i = random.randint(len(words))
+    word = words[i]
+    start = end = i
+    while (words[start] == word) and (start > 0):
+        start -= 1
+    while (words[end] == word) and (end < T):
+        end += 1
+
+    if end - start != window_size:
+        midpoint = end - start // 2
+        start = min(midpoint - (window_size // 2), 0)
+        end = start + window_size
+    if end >= T:
+        raise ValueError("Time series too short!")
+    return time_series[start:end], word
 
 
 def pose_generator(
     window_size: int,
-    stride: int,
-    padding: int = 0,
     frame_low: int = 25,
     frame_high: int = 25,
     dataset_path: str = "./poses/train",
+    training_steps: int = 800000,
+    num_repeats: int = 10,
 ):
     """A generator yielding poses
 
     Args:
         window_size (int): Number of timesteps the window encompasses
-        stride (int): How much each window advances
         padding (int, optional): How often the first and last frame are repeated. Defaults to 0.
         frame_low (int, optional): Lowest possible framerate. Framerate is picked from a uniform random distribution. Defaults to 25.
         frame_high (int, optional): Highest possible framerate. Framerate is picked from a uniform random distribution. Defaults to 25.
@@ -96,10 +86,17 @@ def pose_generator(
     Yields:
         torch.Tensor: Tensor of poses shaped [window_size, 88, 3]
     """
-    files = sorted(glob.glob(f"{dataset_path}/*.pt"))  # sorted => reproducible order
-    for pose_file in files:
-        time_series = torch.load(pose_file, map_location="cpu", weights_only=True)
-        if frame_low < frame_high:
-            framerate = randint(frame_low, frame_high)
-            time_series = convert_framerates(time_series, 25, framerate)
-        yield from iterate_sliding_window(time_series, window_size, stride, padding)
+    files = glob.glob(f"{dataset_path}/*.pt")
+    for _ in range(training_steps // num_repeats):
+        pose_file = random.choice(files)
+        time_series, words = torch.load(pose_file)
+        for _ in range(num_repeats):
+            if frame_low == frame_high:
+                framerate = frame_low
+            else:
+                framerate = randint(frame_low, frame_high)
+
+            new_window_size = int((window_size / framerate) * 25)
+            window, word = choose_window(time_series, words, new_window_size)
+            window = resize_time_series(window, window_size)
+            yield window, word

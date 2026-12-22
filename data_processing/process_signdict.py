@@ -1,6 +1,6 @@
 from glob import glob
 from video2pose import Video2Pose
-from dataset import pad_sequence, convert_framerates
+from dataset import resize_time_series
 from tqdm import tqdm
 from concurrent.futures import ProcessPoolExecutor, as_completed
 
@@ -11,7 +11,10 @@ import os
 
 
 def save_files(
-    filepath: list[str], output_dir: str, framerate: int = 25, window_size: int = 225
+    filepath: list[str],
+    output_dir: str,
+    window_size: int = 225,
+    confidence: float = 0.3,
 ):
     """Save all videos in a dictionary_path as tensors of pose sequences
 
@@ -21,30 +24,35 @@ def save_files(
         framerate (int): Framerates for the sequences to be converted to. Defaults to 25
         window_size (int): Length of sequences. Defaults to 225
     """
-    v2p = Video2Pose()
+    v2p = Video2Pose(confidence)
     cap = cv2.VideoCapture(filepath)
-    if cap.isOpened():
-        time_series = v2p.process_video(cap)
-        fps = cap.get(cv2.CAP_PROP_FPS)
-        time_series = convert_framerates(time_series, fps, framerate)
-        T = time_series.shape[0]
-        if T < window_size:
-            time_series = time_series[:window_size]
-        else:
-            time_series = pad_sequence(time_series, window_size=window_size)
+    time_series = []
+    while cap.isOpened():
+        ret, frame = cap.read()
+        if not ret:
+            cap.release()
+            break
+        current_ms = int(cap.get(cv2.CAP_PROP_POS_MSEC))
+        pose, success = v2p.image2pose(frame, current_ms)
+        if success:
+            time_series.append(pose)
+
+    if len(time_series) > 0:
+        time_series = torch.stack(time_series)
+        time_series = resize_time_series(time_series, window_size)
+
         filename = filepath.split("/")[-1]
         filename = filename.split(".")[0]
         out_path = f"{output_dir}/{filename}.pt"
-
         torch.save(time_series, out_path)
 
 
-def main(files: list[str], out_path: str, framerate: int = 25, window_size: int = 225):
+def main(
+    files: list[str], out_path: str, window_size: int = 225, confidence: float = 0.3
+):
     num_workers = os.cpu_count() // 2
     with ProcessPoolExecutor(max_workers=num_workers) as ex:
-        futures = [
-            ex.submit(save_files, vf, out_path, framerate, window_size) for vf in files
-        ]
+        futures = [ex.submit(save_files, vf, out_path, window_size) for vf in files]
         for f in tqdm(as_completed(futures), total=len(futures)):
             f.result()
 
@@ -65,12 +73,14 @@ if __name__ == "__main__":
         "--window_size", type=int, default=225, help="Output Height of Video"
     )
     parser.add_argument(
-        "--framerate", type=int, default=25, help="Framerate of output tensors"
+        "--min_detection_confidence",
+        type=float,
+        default=0.3,
+        help="Minimum confidence required for a pose to be detected",
     )
     args = parser.parse_args()
     os.makedirs(args.out_dir, exist_ok=True)
 
     filepaths = glob(args.dictionary_path + "/*.mp4")
 
-    main(filepaths, args.out_dir, args.framerate, args.window_size)
-    # save_files()
+    main(filepaths, args.out_dir, args.window_size, args.min_detection_confidence)
