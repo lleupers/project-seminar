@@ -1,6 +1,12 @@
 mediapipe
 opencv-contrib-python
+
+# torch MIT CUDA vorher separat installieren:
+#   pip install torch --index-url https://download.pytorch.org/whl/cu126
 torch
+transformers>=4.56
+
+matplotlib
 tqdm
 
 numpy
@@ -8,3 +14,5 @@ scikit-learn
 pandas
 requests
 datasets
+
+pillow>=10.1
