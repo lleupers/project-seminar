@@ -66,9 +66,7 @@ class RWTH_Processor:
 
             self.videos[-1].append((path, token))
 
-    def process_videos(
-        self, video_files, train_dir: str, test_dir: str, test_split: float = 0.2
-    ):
+    def process_videos(self, train_dir: str, test_dir: str, test_split: float = 0.2):
         """iterates over all videos in the phoenix-2014 dataset and saves them as sequences of poses
 
         Args:
