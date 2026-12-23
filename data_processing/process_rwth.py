@@ -90,11 +90,12 @@ class RWTH_Processor:
                 if success:
                     time_series.append(pose)
                     words.append(self.classes[token])
-            time_series = torch.stack(time_series)
-            if np.random.uniform() < test_split:
-                torch.save((time_series, words), f"{test_dir}/{video_name}.pt")
-            else:
-                torch.save((time_series, words), f"{train_dir}/{video_name}.pt")
+            if len(time_series) > 0:
+                time_series = torch.stack(time_series)
+                if np.random.uniform() < test_split:
+                    torch.save((time_series, words), f"{test_dir}/{video_name}.pt")
+                else:
+                    torch.save((time_series, words), f"{train_dir}/{video_name}.pt")
             self.v2p.reset_detector()
 
 
