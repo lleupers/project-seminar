@@ -18,6 +18,7 @@ class CNNPoseAutoencoder(nn.Module):
         first_channels, encoded_channels (int): Convolution channel counts.
         kernel_size, stride, padding (int): Settings shared by both convolutions.
         activation (str): Name of the torch.nn activation class.
+        num_points (int): Landmarks per frame (88 in the old data, 90 in the new data).
 
     Raises:
         ValueError: If the window is too short for the convolution settings.
@@ -27,10 +28,10 @@ class CNNPoseAutoencoder(nn.Module):
         self, max_length, latent_dim=LATENT_DIM, *,
         first_channels=FIRST_CHANNELS, encoded_channels=ENCODED_CHANNELS,
         kernel_size=KERNEL_SIZE, stride=STRIDE, padding=PADDING,
-        activation=ACTIVATION.__name__,
+        activation=ACTIVATION.__name__, num_points=88,
     ):
         super().__init__()
-        self.shape = (max_length, 88, 3)
+        self.shape = (max_length, num_points, 3)
         self.pose_channels = self.shape[1] * self.shape[2]
 
         activation_class = getattr(nn, activation)
