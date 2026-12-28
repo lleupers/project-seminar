@@ -25,15 +25,15 @@ def save_files(
     cap = cv2.VideoCapture(filepath)
     time_series = []
     while cap.isOpened():
-        ret, frame = cap.read()
+        ret, frame_bgr = cap.read()
         if not ret:
             cap.release()
             break
+        frame = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2RGB)
         current_ms = int(cap.get(cv2.CAP_PROP_POS_MSEC))
         pose, success = v2p.image2pose(frame, current_ms)
         if success:
             time_series.append(pose)
-
     if len(time_series) > 0:
         time_series = torch.stack(time_series)
 

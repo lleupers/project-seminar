@@ -74,9 +74,12 @@ class RWTH_Processor:
             test_dir (str): where testing data should be saved
             test_split (float, optional): fraction of the dataset to be held back for testing. Defaults to 0.2.
         """
+        videos_saved = []
         for video_files in tqdm(self.videos):
             video_path = video_files[-1][0]
             video_name = video_path.split("/")[-3]
+            if video_name in videos_saved:
+                continue
             current_ms = 0
             ms_per_frame = 1000 // 25
             time_series = []
@@ -91,6 +94,7 @@ class RWTH_Processor:
                     time_series.append(pose)
                     words.append(self.classes[token])
             if len(time_series) > 0:
+                videos_saved.append(video_name)
                 time_series = torch.stack(time_series)
                 if np.random.uniform() < test_split:
                     torch.save((time_series, words), f"{test_dir}/{video_name}.pt")

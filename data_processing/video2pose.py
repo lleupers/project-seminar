@@ -79,6 +79,12 @@ class Video2Pose:
         MOUTH_IDX = sorted(set(OUTER_LIPS) | set(INNER_LIPS))
         self.MOUTH = torch.tensor(MOUTH_IDX, dtype=torch.long)
 
+        mean_pose = torch.load("mean_pose.pt")
+        self.mean_mouth = mean_pose[0:40]
+        self.mean_arms = mean_pose[40:48]
+        self.mean_hand_l = mean_pose[48:69]
+        self.mean_hand_r = mean_pose[69:90]
+
     def landmarks2tensor(
         self, landmarks: list[dict], mask: list[int] | None = None
     ) -> torch.Tensor:
@@ -226,29 +232,40 @@ class Video2Pose:
             current_ms (float): amount of milliseconds that have elapsed in the video
 
         Returns:
-            torch.Tensor: A §D Tensor: [Frames, Keypoints, 3]
+            torch.Tensor: A 3D Tensor: [Frames, Keypoints, 3]
         """
 
         frame_mp = mp.Image(image_format=mp.ImageFormat.SRGB, data=img)
 
         result = self.landmarker.detect_for_video(frame_mp, int(current_ms))
+        detected = False
 
         try:
             face = result.face_landmarks
-            pose = result.pose_landmarks
-            hand_l = result.left_hand_world_landmarks
-            hand_r = result.right_hand_world_landmarks
-        except AttributeError:
-            return None, False
-
-        # if parts of a pose are not detected, the pose from the last frame is used, so discontinuities are mitigated
-        try:
             mouth_tensor = self.landmarks2tensor(face, self.MOUTH)
+        except (AttributeError, ValueError):
+            mouth_tensor = self.mean_mouth
+
+        try:
+            pose = result.pose_landmarks
             arm_tensor = self.landmarks2tensor(pose, self.ARMS)
+        except (AttributeError, ValueError):
+            arm_tensor = self.mean_arms
+
+        try:
+            hand_l = result.left_hand_world_landmarks
             hand_l_tensor = self.landmarks2tensor(hand_l)
+        except (AttributeError, ValueError):
+            hand_l_tensor = self.mean_hand_l
+            detected = True
+
+        try:
+            hand_r = result.right_hand_world_landmarks
             hand_r_tensor = self.landmarks2tensor(hand_r)
-        except ValueError:
-            return None, False
+        except (AttributeError, ValueError):
+            if not detected:  # make sure at least one hand is detected
+                return None, False
+            hand_r_tensor = self.mean_hand_r
 
         hand_l_tensor = self.stabilize_hand_rotation(hand_l_tensor)
         hand_r_tensor = self.stabilize_hand_rotation(hand_r_tensor)
