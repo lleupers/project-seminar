@@ -3,7 +3,6 @@ import torch
 import numpy as np
 
 
-# Todo: opening and closing
 class Video2Pose:
     """
     Class to help translate videos into pose sequences
@@ -15,6 +14,7 @@ class Video2Pose:
         Args:
             min_confidence (float, optional): Minimum confidence required to detect a pose. Defaults to 0.5.
         """
+        # initialize mediapipe pose detector
         BaseOptions = mp.tasks.BaseOptions
         self.HolisticLandmarker = mp.tasks.vision.HolisticLandmarker
         HolisticLandmarkerOptions = mp.tasks.vision.HolisticLandmarkerOptions
@@ -74,16 +74,23 @@ class Video2Pose:
             80,
             191,
         ]
+        # Arm Landmark indices
         self.ARMS = torch.tensor([11, 12, 13, 14, 15, 16, 17, 18])
 
         MOUTH_IDX = sorted(set(OUTER_LIPS) | set(INNER_LIPS))
         self.MOUTH = torch.tensor(MOUTH_IDX, dtype=torch.long)
 
+        # poses averaged from previous dataset
         mean_pose = torch.load("mean_pose.pt")
-        self.mean_mouth = mean_pose[0:40]
-        self.mean_arms = mean_pose[40:48]
-        self.mean_hand_l = mean_pose[48:69]
-        self.mean_hand_r = mean_pose[69:90]
+        self.mean_pose = {
+            "mouth": mean_pose[0:40],
+            "arms": mean_pose[40:48],
+            "left_hand": mean_pose[48:69],
+            "right_hand": mean_pose[69:90],
+        }
+
+        #
+        self.reset()
 
     def landmarks2tensor(
         self, landmarks: list[dict], mask: list[int] | None = None
@@ -102,9 +109,12 @@ class Video2Pose:
         """
         if len(landmarks) == 0:
             raise ValueError("No Landmarks found!")
-        coords = torch.tensor([[lm.x, lm.y, lm.z] for lm in landmarks])
-        if mask is not None:
+        coords = torch.tensor(
+            [[lm.x, lm.y, lm.z] for lm in landmarks]
+        )  # convert to tensor
+        if mask is not None:  # discard unwanted points
             coords = coords[mask]
+        # normalize coordinates
         coords -= coords.mean(dim=0)
         coords /= coords.std()
         return coords
@@ -224,55 +234,114 @@ class Video2Pose:
             return result, R, scale, P0
         return result
 
-    def image2pose(self, img: np.ndarray, current_ms: float) -> torch.Tensor:
-        """Convert an image of a person signing into a pose tensor
+    def add_image(self, img: np.ndarray, current_ms: float):
+        """Convert an image of a person signing into a pose tensor and save it in a buffer of poses
 
         Args:
             img (np.ndarray): Image represented by a 3D numpy array. Extracted from a video
             current_ms (float): amount of milliseconds that have elapsed in the video
-
-        Returns:
-            torch.Tensor: A 3D Tensor: [Frames, Keypoints, 3]
         """
 
         frame_mp = mp.Image(image_format=mp.ImageFormat.SRGB, data=img)
 
         result = self.landmarker.detect_for_video(frame_mp, int(current_ms))
-        detected = False
 
+        # Extract landmarks. if Landmarks can't be detected, append none to the pose buffer
         try:
             face = result.face_landmarks
             mouth_tensor = self.landmarks2tensor(face, self.MOUTH)
+            self.detected = True
         except (AttributeError, ValueError):
-            mouth_tensor = self.mean_mouth
+            mouth_tensor = None
 
         try:
             pose = result.pose_landmarks
             arm_tensor = self.landmarks2tensor(pose, self.ARMS)
+            self.detected = True
         except (AttributeError, ValueError):
-            arm_tensor = self.mean_arms
+            arm_tensor = None
 
         try:
             hand_l = result.left_hand_world_landmarks
             hand_l_tensor = self.landmarks2tensor(hand_l)
+            hand_l_tensor = self.stabilize_hand_rotation(
+                hand_l_tensor
+            )  # stabilize hand movements
+            self.detected = True
         except (AttributeError, ValueError):
-            hand_l_tensor = self.mean_hand_l
-            detected = True
+            hand_l_tensor = None
 
         try:
             hand_r = result.right_hand_world_landmarks
             hand_r_tensor = self.landmarks2tensor(hand_r)
+            hand_r_tensor = self.stabilize_hand_rotation(hand_r_tensor)
+            self.detected = True
         except (AttributeError, ValueError):
-            if not detected:  # make sure at least one hand is detected
-                return None, False
-            hand_r_tensor = self.mean_hand_r
+            hand_r_tensor = None
 
-        hand_l_tensor = self.stabilize_hand_rotation(hand_l_tensor)
-        hand_r_tensor = self.stabilize_hand_rotation(hand_r_tensor)
-        sample = torch.cat([mouth_tensor, arm_tensor, hand_l_tensor, hand_r_tensor])
+        self.sequence["mouth"].append(mouth_tensor)
+        self.sequence["arms"].append(arm_tensor)
+        self.sequence["left_hand"].append(hand_l_tensor)
+        self.sequence["right_hand"].append(hand_r_tensor)
 
-        return sample, True
+    def patch_holes(self):
+        """patch holes in the pose sequence buffer"""
+        for key in self.sequence:
+            sequence = self.sequence[key]
+            # if first or last pose wasn't detected successfully
+            if sequence[0] is None:
+                sequence[0] = self.mean_pose[key]
+            if sequence[-1] is None:
+                sequence[-1] = self.mean_pose[key]
 
-    def reset_detector(self):
-        """resets the detector for a new video"""
+            moving_start = (
+                True  # start with detecting the beginning of holes in pose sequences
+            )
+            for p, pose in enumerate(sequence):
+                if moving_start:
+                    if pose is None:  # keep track where holes in pose sequence starts
+                        start = p  # start of hole
+                        moving_start = False
+                else:
+                    if pose is not None:  # keep track where holes in pose sequence end
+                        end = p  # end of hole
+                        moving_start = True
+                        # iterate over hole
+                        for i in range(start - 1, end):
+                            # patch hole by interpolating
+                            a = sequence[start - 1]
+                            b = sequence[end]
+                            factor = (i - start) / (end - start)
+                            sequence[i] = (1 - factor) * a + factor * b
+            self.sequence[key] = sequence
+
+    def reset(self):
+        """reset pose buffer and landmark detector"""
         self.landmarker = self.HolisticLandmarker.create_from_options(self.options)
+
+        self.sequence = {"mouth": [], "arms": [], "left_hand": [], "right_hand": []}
+        self.detected = False
+
+    def get_sequence(self) -> torch.Tensor:
+        """get poses from pose buffer
+
+        Returns:
+            torch.Tensor: Tensor representing a pose sequence
+        """
+        if not self.detected:
+            self.reset()
+            return None, False
+
+        self.patch_holes()  # patch holes in sequence
+
+        # convert to tensor
+        mouth = torch.stack(self.sequence["mouth"])
+        arms = torch.stack(self.sequence["arms"])
+        left_hand = torch.stack(self.sequence["left_hand"])
+        right_hand = torch.stack(self.sequence["right_hand"])
+
+        time_series = torch.cat([mouth, arms, left_hand, right_hand], axis=1)
+
+        self.reset()
+
+        return time_series, True
