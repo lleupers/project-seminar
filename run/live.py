@@ -1,15 +1,18 @@
-"""Live-Übersetzung: Webcam -> Posen -> Autoencoder -> kNN -> Glossen -> LLM -> deutscher Satz.
+"""Live-Übersetzung: Webcam -> Posen -> Classifier -> Glossen -> LLM -> deutscher Satz.
 
 Aufruf aus dem Repo-Hauptordner:
 
     python -m run.live                     # Webcam und LLM
     python -m run.live --no-llm            # nur Glossen, startet schneller
     python -m run.live --video datei.mp4   # Video statt Webcam
+    python -m run.live --save lorenz       # eigene Testaufnahmen, Auswertung mit run/test_own_signs.py
 
 Leertaste = Satz beginnen und beenden, Q = Ende.
 
-Der erste Start trainiert den Autoencoder aus run/test_rwth.py und speichert ihn zusammen mit dem
-kNN-Speicher in MODEL_FILE. Danach wird nur noch geladen. Zum Neutrainieren die Datei löschen.
+Mit --save gibt das Fenster Glossen vor. Gespeichert werden nur die Posen (Punkte), kein Video und kein Bild,
+und nur lokal in OWN_SIGNS. Den Ordner ignoriert git. Ohne --save wird nichts gespeichert.
+
+Das Modell kommt aus run/train_sequence.py und muss vorher einmal trainiert sein.
 """
 
 import argparse
@@ -22,78 +25,49 @@ import cv2
 import torch
 from torch import nn
 
-from autoencoder.cnn_model import CNNPoseAutoencoder
-from autoencoder.run import ROOT
-from run.test_rwth import (DEVICE, INPUT_FRAMES, POSE_DIR, Data, nearest, to_sequence,
-                           train_autoencoder, vectors)
+from run.test_rwth import DEVICE, ROOT, to_sequence
+from run.train_sequence import OUTPUT, SequenceModel
 
-MODEL_FILE = ROOT / "autoencoder" / "outputs" / "live" / "live_model.pt"
-LATENT_DIM = 512
-WINDOW, NEIGHBORS, SMOOTHING = 6, 30, 13   # Fensterlänge, k und Glättung wie in Test B
+MODEL_FILE = OUTPUT / "frame_halb_rare_seed42.pt"   # mit veränderten Posen trainiert, robuster bei neuen Personen
+OWN_SIGNS = OUTPUT.parent / "own_signs"   # hier landen Aufnahmen mit --save
+OWN_GLOSSES = ("regen sonne wolke schnee wind gewitter nebel sturm morgen heute nacht abend "
+               "wetter warm kalt stark berg fluss nord sued").split()   # häufig in den Trainingsdaten
+REPEATS = 3                               # so oft wird jede Glosse aufgenommen
+MIN_FRAMES = 10                           # kürzere Aufnahmen nicht auswerten
 FRAME_TIME = 1 / 25                       # RWTH hat 25 Bilder pro Sekunde
-CROP_RATIO = 210 / 300                    # echtes Seitenverhältnis der RWTH-Videos (Hochformat)
-FRAME_SIZE = (210, 260)                   # so gestaucht liegen die RWTH-Bilder vor
-
-
-def build_model():
-    """Trainiert wie in test_rwth.py und speichert alles, was live gebraucht wird."""
-    data = Data()
-    model = train_autoencoder(data, LATENT_DIM)
-
-    # Data normalisiert die Posen, merkt sich die Werte aber nicht. Deshalb hier noch einmal berechnen.
-    broadcasts = {name for name, _, _ in data.split["train"]}
-    files = {p.name: p for p in POSE_DIR.glob("*/*.pt") if p.stem.split("_default-")[0] in broadcasts}
-    raw = torch.cat([torch.load(p, map_location="cpu", weights_only=True)[0].float()
-                     for p in files.values()])
-
-    first, last, center = data.windows(data.split["train"] + data.split["val"], WINDOW)
-    MODEL_FILE.parent.mkdir(parents=True, exist_ok=True)
-    torch.save({
-        "model": model.state_dict(),
-        "mean": raw.mean(0), "std": raw.std(0).clamp_min(1e-4),
-        "memory": vectors(data, first, last, model),   # kNN-Speicher: ein Vektor pro Frame
-        "labels": data.labels[center],                 # dazu die Glosse als Nummer
-        "vocabulary": data.vocabulary,                 # Nummer -> Glosse
-    }, MODEL_FILE)
-
-
-class Recording(Data):
-    """Eine Aufnahme, die dieselben Funktionen zum Ausschneiden nutzt wie die Trainingsdaten."""
-
-    def __init__(self, poses):
-        self.poses = poses
+RWTH_RATIO = 210 / 300                    # echtes Seitenverhältnis der RWTH-Videos (Hochformat)
+FRAME_SIZE = (630, 780)                   # gleiche Stauchung wie RWTH (210 x 260), nur dreimal so groß
+WINDOW_WIDTH = 960                        # Breite des Fensters auf dem Bildschirm
 
 
 class Recognizer:
-    """Macht aus einer Liste von Posen eine Glossenfolge, genauso wie Test B in test_rwth.py."""
+    """Macht aus den Posen einer Aufnahme eine Glossenfolge, genauso wie in train_sequence.py."""
 
-    def __init__(self):
-        if not MODEL_FILE.exists():
-            print("Erster Start: Autoencoder wird trainiert.")
-            build_model()
-        saved = torch.load(MODEL_FILE, map_location=DEVICE, weights_only=True)
+    def __init__(self, path=MODEL_FILE):
+        if not path.exists():
+            raise SystemExit("Kein Modell gefunden. Zuerst ausführen: python -m run.train_sequence "
+                             "--modes frame --variation 0.5 --rare 0.3 --name _halb_rare")
+        saved = torch.load(path, map_location=DEVICE, weights_only=True)
         self.mean, self.std = saved["mean"], saved["std"]
-        self.memory, self.labels, self.vocabulary = saved["memory"], saved["labels"], saved["vocabulary"]
-        self.model = CNNPoseAutoencoder(INPUT_FRAMES, LATENT_DIM, num_points=len(self.mean)).to(DEVICE)
+        self.vocabulary, self.smoothing = saved["vocabulary"], saved["smoothing"]
+        self.model = SequenceModel(len(self.vocabulary), saved.get("hidden", 384)).to(DEVICE)
         self.model.load_state_dict(saved["model"])
         self.model.eval()
 
     @torch.inference_mode()
     def recognize(self, poses):
-        if len(poses) < WINDOW:
+        """poses: Tensor [Frames, 90, 3], so wie Kays Datenverarbeitung ihn liefert."""
+        if poses is None or len(poses) < MIN_FRAMES:
             return []
-        recording = Recording((torch.stack(poses).to(DEVICE) - self.mean) / self.std)
-        first, last, _ = recording.windows([(None, 0, len(poses))], WINDOW)
-        similarity, index = nearest(vectors(recording, first, last, self.model), self.memory, NEIGHBORS)
-        # Jeder Nachbar stimmt für seine Glosse, danach über benachbarte Frames mitteln.
-        votes = torch.zeros(len(poses), len(self.vocabulary), device=DEVICE)
-        votes.scatter_add_(1, self.labels[index], similarity.clamp_min(0) ** 8)
-        votes = nn.functional.avg_pool1d(votes.T[None], SMOOTHING, 1, SMOOTHING // 2)[0].T
-        return [self.vocabulary[i] for i in to_sequence(votes.argmax(1).tolist())]
+        x = ((poses.float().to(DEVICE) - self.mean) / self.std).flatten(1)
+        p = self.model(x[None], torch.tensor([len(x)]))[0].softmax(1)
+        s = self.smoothing   # über s Frames mitteln, wie bei der Messung
+        p = nn.functional.avg_pool1d(p.T[None], s, 1, s // 2, count_include_pad=False)[0]
+        return [self.vocabulary[i] for i in to_sequence(p.argmax(0).tolist())]
 
 
 def load_video2pose():
-    """Kays Video2Pose importiert und lädt sein Modell relativ zum Ordner data_processing."""
+    """Kays Video2Pose importiert und lädt seine Dateien relativ zum Ordner data_processing."""
     folder = ROOT / "data_processing"
     sys.path.append(str(folder))
     from video2pose import Video2Pose
@@ -101,25 +75,60 @@ def load_video2pose():
         return Video2Pose(0.5)   # gleiche Schwelle wie in process_rwth.py
 
 
+def hands_found(video2pose):
+    """Welche Hände im letzten Bild erkannt wurden: (links, rechts)."""
+    return tuple(video2pose.sequence[key][-1] is not None for key in ("left_hand", "right_hand"))
+
+
+def drop_frames(video2pose, keep):
+    """Kürzt den Bildspeicher von Video2Pose auf die ersten keep Bilder."""
+    for frames in video2pose.sequence.values():
+        del frames[keep:]
+
+
+def repeat_frame(video2pose):
+    """Nimmt das letzte Bild noch einmal auf, wenn die Kamera langsamer als 25 Bilder/s ist."""
+    for frames in video2pose.sequence.values():
+        frames.append(frames[-1])
+
+
+def current_poses(video2pose):
+    """Bisherige Aufnahme als Tensor, Lücken mit Kays patch_holes gefüllt.
+
+    Gerechnet wird auf einer Kopie, damit die Aufnahme weiterlaufen kann. get_sequence() würde den
+    Speicher leeren und MediaPipe neu laden.
+    """
+    original = video2pose.sequence
+    if not any(pose is not None for frames in original.values() for pose in frames):
+        return None
+    video2pose.sequence = {key: list(frames) for key, frames in original.items()}
+    video2pose.patch_holes()
+    parts = [torch.stack(video2pose.sequence[key]) for key in ("mouth", "arms", "left_hand", "right_hand")]
+    video2pose.sequence = original
+    return torch.cat(parts, dim=1)
+
+
 def prepare(frame):
-    """Schneidet die Bildmitte auf das RWTH-Format zu und staucht sie auf dieselbe Größe."""
+    """Füllt das ganze Kamerabild oben und unten schwarz auf, bis es das RWTH-Format hat.
+
+    So bleibt die volle Breite nutzbar. Nur stauchen ginge nicht, das würde die Armpunkte verzerren.
+    """
     height, width = frame.shape[:2]
-    crop_width = min(width, round(height * CROP_RATIO))
-    crop_height = min(height, round(crop_width / CROP_RATIO))
-    x, y = (width - crop_width) // 2, (height - crop_height) // 2
-    crop = frame[y:y + crop_height, x:x + crop_width]
-    return crop, cv2.resize(crop, FRAME_SIZE, interpolation=cv2.INTER_AREA)
+    missing = max(0, round(width / RWTH_RATIO) - height)
+    full = cv2.copyMakeBorder(frame, missing // 2, missing - missing // 2, 0, 0, cv2.BORDER_CONSTANT)
+    return cv2.resize(full, FRAME_SIZE, interpolation=cv2.INTER_AREA)
 
 
-def show(crop, lines):
+def show(frame, lines):
     """Zeigt das Bild gespiegelt mit Textzeilen. Erkannt wird immer auf dem ungespiegelten Bild."""
-    image = cv2.resize(cv2.flip(crop, 1), (560, 800))
+    height = round(WINDOW_WIDTH * frame.shape[0] / frame.shape[1])
+    image = cv2.resize(cv2.flip(frame, 1), (WINDOW_WIDTH, height))
     y = 0
     for text, color in lines:
         for a, b in (("ä", "ae"), ("ö", "oe"), ("ü", "ue"), ("Ä", "Ae"), ("Ö", "Oe"), ("Ü", "Ue"), ("ß", "ss")):
             text = text.replace(a, b)   # Umlaute kann OpenCV nicht immer zeichnen
-        for part in textwrap.wrap(text, 52)[-3:]:   # lange Texte umbrechen, höchstens 3 Zeilen
-            cv2.rectangle(image, (0, y), (560, y + 28), (0, 0, 0), -1)
+        for part in textwrap.wrap(text, 90)[-3:]:   # lange Texte umbrechen, höchstens 3 Zeilen
+            cv2.rectangle(image, (0, y), (WINDOW_WIDTH, y + 28), (0, 0, 0), -1)
             cv2.putText(image, part, (10, y + 20), cv2.FONT_HERSHEY_SIMPLEX, 0.6, color, 1)
             y += 28
     cv2.imshow("Live-Uebersetzung", image)
@@ -130,7 +139,17 @@ def main():
     parser.add_argument("--camera", type=int, default=0, help="Nummer der Webcam")
     parser.add_argument("--video", help="Videodatei statt Webcam")
     parser.add_argument("--no-llm", action="store_true", help="nur Glossen ausgeben")
+    parser.add_argument("--save", metavar="NAME", help="vorgegebene Glossen aufnehmen und Posen speichern")
     args = parser.parse_args()
+
+    todo, saved = [], []   # offene und in diesem Lauf gespeicherte Aufnahmen
+    if args.save:
+        folder = OWN_SIGNS / args.save
+        folder.mkdir(parents=True, exist_ok=True)
+        files = [folder / f"{gloss}_{i}.pt" for i in range(1, REPEATS + 1) for gloss in OWN_GLOSSES]
+        todo = [file for file in files if not file.exists()]   # später weitermachen ist möglich
+        args.no_llm = True
+        print(f"{len(todo)} von {len(files)} Aufnahmen offen. Ordner: {folder}")
 
     recognizer = Recognizer()
     video2pose = load_video2pose()
@@ -139,9 +158,10 @@ def main():
         from language_model.glossTranslator import GlossTranslator
         translator = GlossTranslator()
 
-    def finish(poses, frames):
-        glosses = recognizer.recognize(poses)
-        print(f"\nBeide Hände erkannt in {len(poses)} von {frames} Bildern")
+    def finish():
+        glosses = recognizer.recognize(current_poses(video2pose))
+        frames = len(video2pose.sequence["arms"])
+        print(f"\nAufnahme: {frames} Bilder, mindestens eine Hand erkannt in {with_hand}")
         print("Glossen:", " ".join(glosses) or "(keine)")
         sentence = ""
         if translator and glosses:
@@ -154,36 +174,46 @@ def main():
         raise SystemExit("Kamera oder Video lässt sich nicht öffnen.")
 
     recording = bool(args.video)   # ein Video wird von Anfang bis Ende als ein Satz behandelt
-    poses, frames, glosses, sentence = [], 0, [], ""
+    with_hand, glosses, sentence = 0, [], ""
     start, next_time, last_ms = time.perf_counter(), 0.0, -1
     while True:
         ok, frame = capture.read()
         if not ok:
             break
         now = capture.get(cv2.CAP_PROP_POS_MSEC) / 1000 if args.video else time.perf_counter() - start
-        crop, small = prepare(frame)
+        small = prepare(frame)
         last_ms = max(last_ms + 1, int(now * 1000))   # MediaPipe verlangt steigende Zeiten
-        pose, success = video2pose.image2pose(cv2.cvtColor(small, cv2.COLOR_BGR2RGB), last_ms)
+        before = len(video2pose.sequence["arms"])
+        video2pose.add_image(cv2.cvtColor(small, cv2.COLOR_BGR2RGB), last_ms)
+        left, right = hands_found(video2pose)
 
         # Auf 25 Bilder pro Sekunde bringen: überzählige auslassen, bei langsamer Kamera wiederholen.
         if now - next_time > 0.25:   # nach einer Unterbrechung nicht nachholen
             next_time = now
+        count = 0
         while next_time <= now:
             next_time += FRAME_TIME
-            if recording:
-                frames += 1
-                if success:          # wie im Training: Bilder ohne beide Hände fallen weg
-                    poses.append(pose)
-                    if len(poses) % 5 == 0:
-                        glosses = recognizer.recognize(poses)
+            count += 1
+        if not recording or count == 0:
+            drop_frames(video2pose, before)
+        else:
+            for _ in range(count - 1):
+                repeat_frame(video2pose)
+            with_hand += count * (left or right)
+            if not args.video and (before + count) // 10 > before // 10:   # etwa alle 10 Bilder
+                glosses = recognizer.recognize(current_poses(video2pose))
 
         if args.video:
             continue
-        show(crop, [
+        task = []
+        if args.save:
+            word = todo[0].stem.rsplit("_", 1)[0].upper() if todo else "FERTIG, alles aufgenommen"
+            task = [(f"Bitte gebaerden: {word}   (noch {len(todo)}, Z = letzte wiederholen)", (0, 255, 255))]
+        show(frame, task + [
             ("AUFNAHME (Leertaste = fertig)" if recording else "Leertaste = Satz beginnen, Q = Ende",
              (0, 0, 255) if recording else (255, 255, 255)),
-            ("Beide Haende erkannt" if success else "Haende/Gesicht fehlen, Bild zaehlt nicht",
-             (0, 255, 0) if success else (0, 165, 255)),
+            ({2: "Beide Haende erkannt", 1: "Eine Hand erkannt", 0: "Keine Hand erkannt"}[left + right],
+             (0, 255, 0) if left or right else (0, 165, 255)),
             (" ".join(glosses), (255, 255, 255)),
             (sentence, (0, 255, 255)),
         ])
@@ -192,16 +222,25 @@ def main():
             break
         if key == ord(" "):
             if recording:
-                glosses, sentence = finish(poses, frames)
+                glosses, sentence = finish()
+                if todo and with_hand >= MIN_FRAMES:   # Posen und die vorgegebene Glosse speichern
+                    torch.save((current_poses(video2pose), todo[0].stem.rsplit("_", 1)[0]), todo[0])
+                    saved.append(todo.pop(0))
+                elif todo:
+                    print("Nicht gespeichert: zu kurz oder keine Hand erkannt. Bitte noch einmal.")
             else:
-                poses, frames, glosses, sentence = [], 0, [], ""
+                drop_frames(video2pose, 0)
+                with_hand, glosses, sentence = 0, [], ""
             recording = not recording
+        if key == ord("z") and saved and not recording:   # letzte Aufnahme löschen und wiederholen
+            saved[-1].unlink()
+            todo.insert(0, saved.pop())
 
     capture.release()
     cv2.destroyAllWindows()
     video2pose.landmarker.close()
     if args.video:
-        finish(poses, frames)
+        finish()
 
 
 if __name__ == "__main__":

@@ -24,13 +24,13 @@ from torch import nn
 from autoencoder.cnn_model import CNNPoseAutoencoder
 from autoencoder.run import ROOT
 
-POSE_DIR = ROOT / "data_processing" / "poses" / "poses"
+POSE_DIR = ROOT / "data_processing" / "poses" / "20261230" / "poses"  # Datensatz von Kay, Stand 30.12.
 TEST_LIST = ROOT / "run" / "test_broadcasts.txt"
 INPUT_FRAMES = 16               # jeder Ausschnitt wird auf 16 Frames gestreckt oder gestaucht
 LATENT_DIMS = (256, 512)        # getestete Größen des Autoencoders
-WINDOW_LENGTHS = (6, 8, 12)       # Test B: Fensterlänge in Frames
+WINDOW_LENGTHS = (8, 12, 16)      # Test B: Fensterlänge in Frames
 NEIGHBORS = (30, 100)           # Test B: k
-SMOOTHING = (5, 9, 13, 17)       # Test B: Stimmen über so viele Frames mitteln
+SMOOTHING = (9, 13, 17, 25)      # Test B: Stimmen über so viele Frames mitteln
 TRAIN_STEPS = 6000
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 PAUSE = 0                       # Klasse 0 = keine Gebärde
@@ -68,7 +68,8 @@ class Data:
 
         # Jede Koordinate auf Mittelwert 0 und Streuung 1 bringen, berechnet nur auf dem Training.
         train = torch.cat([self.poses[a:b] for _, a, b in self.split["train"]])
-        self.poses = (self.poses - train.mean(0)) / train.std(0).clamp_min(1e-4)
+        self.mean, self.std = train.mean(0), train.std(0).clamp_min(1e-4)
+        self.poses = (self.poses - self.mean) / self.std
 
     def cut(self, first, last):
         """Schneidet Ausschnitte [first, last] aus und bringt sie auf INPUT_FRAMES Frames."""
