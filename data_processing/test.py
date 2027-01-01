@@ -9,7 +9,7 @@ import torch
 from matplotlib.animation import FuncAnimation
 from dataset import pose_generator
 
-DEFAULT_TENSOR_PATH = "dictionary_tensors/train/1_181.pt"
+DEFAULT_TENSOR_PATH = "poses/train/01April_2010_Thursday_heute_default-0.pt"
 
 
 def parse_args():

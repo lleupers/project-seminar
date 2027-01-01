@@ -24,19 +24,18 @@ def save_files(
     v2p = Video2Pose(confidence)
     cap = cv2.VideoCapture(filepath)
     time_series = []
-    while cap.isOpened():
-        ret, frame = cap.read()
+    while cap.isOpened():  # iterate over frames in video
+        ret, frame_bgr = cap.read()
         if not ret:
             cap.release()
             break
-        current_ms = int(cap.get(cv2.CAP_PROP_POS_MSEC))
-        pose, success = v2p.image2pose(frame, current_ms)
-        if success:
-            time_series.append(pose)
-
-    if len(time_series) > 0:
-        time_series = torch.stack(time_series)
-
+        frame = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2RGB)
+        current_ms = int(
+            cap.get(cv2.CAP_PROP_POS_MSEC)
+        )  # get millisecond that have passed in video
+        v2p.add_image(frame, current_ms)
+    time_series, success = v2p.get_sequence()
+    if success:  # if enough poses were detected,
         filename = filepath.split("/")[-1]
         filename = filename.split(".")[0]
         out_path = f"{output_dir}/{filename}.pt"
@@ -48,7 +47,7 @@ def main(files: list[str], out_path: str, confidence: float = 0.3):
 
     Args:
         filepaths (str): Paths to video files
-        output_dir (str): Path to where tensors should be saved
+        out_path (str): Path to where tensors should be saved
         confidence (str): Minimum confidence required to detect a pose
     """
     num_workers = os.cpu_count() // 2
@@ -79,6 +78,6 @@ if __name__ == "__main__":
     args = parser.parse_args()
     os.makedirs(args.out_dir, exist_ok=True)
 
-    filepaths = glob(args.dictionary_path + "/*.mp4")
+    filepaths = glob(args.dictionary_path + "/*.mp4")  # get all files in dictionary
 
     main(filepaths, args.out_dir, args.min_detection_confidence)

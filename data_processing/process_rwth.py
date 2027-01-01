@@ -36,6 +36,7 @@ class RWTH_Processor:
         self.videos = []
         self.v2p = Video2Pose(confidence)
 
+        # Extracts a mapping of tokens to words
         print("Preprocessing Classes")
         next(class_file)  # skip header
         for row in tqdm(class_file):
@@ -51,6 +52,7 @@ class RWTH_Processor:
         with open(classes_out, "wb") as f:
             pickle.dump(self.classes, f)
 
+        # Extract video frames from alignment file and partition them into videos
         print("Partitioning videos")
 
         video_name = ""
@@ -74,10 +76,13 @@ class RWTH_Processor:
             test_dir (str): where testing data should be saved
             test_split (float, optional): fraction of the dataset to be held back for testing. Defaults to 0.2.
         """
+        videos_saved = []  # keep track over videos that were already saved (two prevent saving the same sample multiple times)
         for video_files in tqdm(self.videos):
             video_path = video_files[-1][0]
             video_name = video_path.split("/")[-3]
-            current_ms = 0
+            if video_name in videos_saved:
+                continue
+            current_ms = 0  # keep track of milliseconds passed
             ms_per_frame = 1000 // 25
             time_series = []
             words = []
@@ -86,17 +91,17 @@ class RWTH_Processor:
                 current_ms += ms_per_frame
                 frame_bgr = cv2.imread(frame_path)
                 frame = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2RGB)
-                pose, success = self.v2p.image2pose(frame, current_ms)
-                if success:
-                    time_series.append(pose)
-                    words.append(self.classes[token])
-            if len(time_series) > 0:
-                time_series = torch.stack(time_series)
+                self.v2p.add_image(frame, current_ms)  # add image to pose detector
+                words.append(
+                    self.classes[token]
+                )  # get word of the sign being signed in the frame
+            time_series, success = self.v2p.get_sequence()  # get final sequence
+            if success:  # randomly save in either train or test set
+                videos_saved.append(video_name)
                 if np.random.uniform() < test_split:
                     torch.save((time_series, words), f"{test_dir}/{video_name}.pt")
                 else:
                     torch.save((time_series, words), f"{train_dir}/{video_name}.pt")
-            self.v2p.reset_detector()
 
 
 if __name__ == "__main__":
